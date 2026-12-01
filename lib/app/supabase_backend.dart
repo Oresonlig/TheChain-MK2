@@ -47,7 +47,9 @@ class SupabaseBackend implements Backend {
     try {
       await GoogleSignIn.instance.signOut(); // annars väljs samma konto tyst nästa gång
     } catch (_) {}
-    await _client.auth.signOut();
+    // Bara den här enheten (Niklas 2026-12-01): default (global) loggade även ut
+    // hemsidan (Basketly/Diet m.fl.). "En enhet i taget" sköts av signOutOthers.
+    await _client.auth.signOut(scope: SignOutScope.local);
   }
 
   /// Webbklientens id (Google Cloud → "MK1"): Supabase kontrollerar id-tokenets
