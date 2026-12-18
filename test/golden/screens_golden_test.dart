@@ -17,6 +17,7 @@ import 'package:the_chain/theme/chain_theme.dart';
 import 'package:the_chain/theme/cosmic_horror.dart';
 import 'package:the_chain/theme/nano_sakura.dart';
 import 'package:the_chain/theme/nanosuit.dart';
+import 'package:the_chain/ui/chain/chain_screen.dart';
 import 'package:the_chain/ui/chain/round_complete.dart';
 import 'package:the_chain/ui/charts/chain_chart.dart';
 import 'package:the_chain/ui/workout/workout_screen.dart';
@@ -518,6 +519,25 @@ void main() {
     await tester.drag(find.byType(ListView).last, const Offset(0, -3000));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/workout_bottom.png'));
+  });
+
+  testWidgets('tomt pass: ADD EXERCISES i alla teman', (tester) async {
+    await _loadSaira();
+    final app = _app(FakeBackend(mk1: {...mk1(), 'sessionOrder': ['A', 'B']}));
+    await tester.runAsync(() async {
+      await app.start();
+      await app.signIn('x', 'secret');
+      await pumpEventQueue();
+      await app.importFromWebsite();
+      const b = SessionId('B'); // nästa pass; A är redan gjort i testdatan
+      await app.editProgram((p) => p.sessionById(b)!.slots.fold(p, (q, s) => removeSlot(q, b, s.id)));
+    });
+    for (final (name, theme) in [('nanosuit', nanosuit), ('cosmic', cosmicHorror), ('sakura', nanoSakura)]) {
+      await _phone(tester, MaterialApp(theme: buildThemeData(theme), home: Scaffold(body: ChainScreen(app: app))));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('+ ADD EXERCISES'), findsOneWidget);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/empty_session_$name.png'));
+    }
   });
 
   testWidgets('passvyn: menyn på en extra + taggbladet', (tester) async {

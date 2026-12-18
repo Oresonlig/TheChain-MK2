@@ -18,6 +18,7 @@ import '../copy_text.dart';
 import '../delete_ux.dart';
 import '../nanosuit_scaffold.dart';
 import '../onboarding/welcome_panel.dart';
+import '../program/program_screen.dart';
 import '../units.dart';
 import '../whats_new_dialog.dart';
 import '../workout/workout_screen.dart';
@@ -324,6 +325,8 @@ class _ChainScreenState extends State<ChainScreen> {
                   exerciseOf: (id) => repo.exercise(id),
                   settings: repo.settings(),
                   onStart: () => _openWorkout(session.id),
+                  onAddExercises: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => SessionEditScreen(app: widget.app, sessionId: session.id))),
                   onCopy: (entry) async {
                     await Clipboard.setData(ClipboardData(
                       text: buildCopyText(
@@ -476,6 +479,7 @@ class _SessionPanel extends StatelessWidget {
     required this.exerciseOf,
     required this.settings,
     required this.onStart,
+    required this.onAddExercises,
     required this.onCopy,
     required this.onUndo,
     required this.onSkip,
@@ -498,7 +502,7 @@ class _SessionPanel extends StatelessWidget {
   final DateTime now;
   final Exercise? Function(ExerciseId) exerciseOf;
   final UserSettings settings;
-  final VoidCallback onStart;
+  final VoidCallback onStart, onAddExercises;
   final ValueChanged<WorkoutEntry> onCopy;
   final ValueChanged<WorkoutEntry> onUndo;
 
@@ -610,35 +614,36 @@ class _SessionPanel extends StatelessWidget {
             now: now,
             settings: settings,
           ),
+          if (!canStart) Text('No exercises yet', style: text.bodySmall),
           const SizedBox(height: 16),
-          // Ett tomt pass går inte att starta — och användaren får veta varför.
+          // Ett tomt pass går inte att starta: knappen leder till det som
+          // saknas i stället för att vara släckt (Niklas 2026-12-18).
           GestureDetector(
-            onTap: canStart ? onStart : null,
+            onTap: canStart ? onStart : onAddExercises,
             // Stilla kant bara på START — på CONTINUE roterar den (nedan).
             child: PrimaryRim(
-              enabled: canStart && !inProgress,
+              enabled: !inProgress,
               // Pågående pass: samma markör som fliken i kedjan, så ögat dras
               // till CONTINUE (Niklas 2026-10-23).
               child: PrimaryActiveMark(
                 active: inProgress,
                 animate: settings.ambientEffects,
                 child: Raised(
-                  material: canStart ? c.raisedActive : c.raisedIdle,
+                  material: c.raisedActive,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Center(
-                    child: Text(inProgress ? 'CONTINUE SESSION' : 'START SESSION',
-                        style: text.labelLarge!.copyWith(color: canStart ? c.onAccent : c.textFaint)),
+                    child: Text(
+                        inProgress
+                            ? 'CONTINUE SESSION'
+                            : canStart
+                                ? 'START SESSION'
+                                : '+ ADD EXERCISES',
+                        style: text.labelLarge!.copyWith(color: c.onAccent)),
                   ),
                 ),
               ),
             ),
           ),
-          if (!canStart)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('No exercises yet — add them in Settings › Program',
-                  style: text.labelSmall, textAlign: TextAlign.center),
-            ),
           // Diskret, som "Discard session" inne i passet. Bara före start —
           // ett påbörjat pass kasseras först (aldrig två utvägar samtidigt).
           if (!inProgress && !done) ...[
