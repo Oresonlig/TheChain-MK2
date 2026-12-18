@@ -131,13 +131,17 @@ class Repository {
 
   /// PR per övning, räknat på övningens NUVARANDE mätsätt (records.dart). Inga
   /// dolda rekord (Niklas 2026-10-05: "inga PR borde vara dolda").
-  Map<ExerciseId, PersonalRecord> records() => _cached('records', const [Tables.workouts, Tables.exercises], () {
-        final custom = customExercises(), over = overrides();
-        return Map.unmodifiable(personalRecords(
-          history(),
-          measureOf: (id) => resolveExercise(id, custom: custom, overrides: over)?.measure,
-        ));
-      });
+  Map<ExerciseId, PersonalRecord> records() => _cached('records', const [Tables.workouts, Tables.exercises],
+      () => Map.unmodifiable(personalRecords(history(), measureOf: _measureNow())));
+
+  /// Rundans nya PR med det gamla resultatet bredvid.
+  List<NewRecord> roundRecords(RoundSummary s) =>
+      newRecords(records(), history(), start: s.start, end: s.end, measureOf: _measureNow());
+
+  Measure? Function(ExerciseId) _measureNow() {
+    final custom = customExercises(), over = overrides();
+    return (id) => resolveExercise(id, custom: custom, overrides: over)?.measure;
+  }
 
   /// Namnet en historikpost visas med: postens eget (lagt kort ligger), annars
   /// programmets nuvarande, annars ett neutralt "Session" (borttaget pass).

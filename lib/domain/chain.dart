@@ -9,6 +9,7 @@ import 'history.dart';
 import 'ids.dart';
 import 'program.dart';
 import 'set_entry.dart';
+import 'workout.dart';
 
 /// Den senast avslutade rundan — för "ROUND 18 COMPLETE" (Niklas 2026-10-05).
 class RoundSummary {
@@ -22,7 +23,12 @@ class RoundSummary {
     this.sets = 0,
     this.skippedIds = const {},
     this.marks = const {},
+    this.entries = const [],
   });
+
+  /// Rundans poster, äldst först — detaljerna bakom siffrorna i fönstret
+  /// (Niklas 2026-12-18: "grotta ner sig lite").
+  final List<HistoryEntry> entries;
 
   /// Vilka pass som hoppades över — kryssas i fönstret (Niklas 2026-10-06).
   final Set<SessionId> skippedIds;
@@ -86,6 +92,11 @@ class ChainState {
   bool isSkipped(SessionId id) => skipped.contains(id);
 }
 
+/// Loggade arbetsset i ett pass — så räknas SETS i rundan.
+int workSetCount(Workout w) => [
+      for (final x in w.exercises) ...x.sets.where((s) => s.isLogged && s.kind == SetKind.work),
+    ].length;
+
 /// Räknar fram kedjans läge.
 ///
 /// [manualRestarts]: tidpunkter då användaren själv startat om kedjan — allt
@@ -115,6 +126,7 @@ ChainState chainState(
   var marks = <SessionId, int>{};
   var r = 0;
   var sets = 0;
+  var inRound = <HistoryEntry>[];
   DateTime? start;
   RoundSummary? last;
   var lastDone = <SessionId>{};
@@ -135,7 +147,9 @@ ChainState chainState(
             sets: sets,
             skippedIds: Set.unmodifiable(skipped),
             marks: Map.unmodifiable(marks),
+            entries: List.unmodifiable(inRound),
           );
+    inRound = <HistoryEntry>[];
     done = <SessionId>{};
     skipped = <SessionId>{};
     marks = <SessionId, int>{};
@@ -156,11 +170,8 @@ ChainState chainState(
     };
     if (!all.contains(id)) continue;
     start ??= e.date;
-    if (e is WorkoutEntry) {
-      for (final x in e.workout.exercises) {
-        sets += x.sets.where((s) => s.isLogged && s.kind == SetKind.work).length;
-      }
-    }
+    inRound.add(e);
+    if (e is WorkoutEntry) sets += workSetCount(e.workout);
     if (isSkip) {
       if (!done.contains(id)) {
         skipped.add(id);

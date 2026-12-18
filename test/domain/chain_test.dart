@@ -70,6 +70,7 @@ void main() {
     expect(r.skipped, 1);
     expect((r.restDays, r.sessions), (1, 2));
     expect(r.skippedIds, {b});
+    expect(r.entries.map((e) => e.date), [day(1), day(3), day(4), day(9)], reason: 'bara den rundans poster');
     // En omstart mitt i en runda är ingen "klar runda".
     final restarted = chainState(program, [trained(a, 1)], manualRestarts: [day(2)]);
     expect(restarted.lastRound, isNull);

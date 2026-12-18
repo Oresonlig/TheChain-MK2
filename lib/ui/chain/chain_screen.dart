@@ -24,6 +24,7 @@ import '../whats_new_dialog.dart';
 import '../workout/workout_screen.dart';
 import 'chain_strip.dart';
 import 'round_complete.dart';
+import 'round_details.dart';
 
 class ChainScreen extends StatefulWidget {
   const ChainScreen({
@@ -58,7 +59,7 @@ class _ChainScreenState extends State<ChainScreen> {
   /// DEV-knappen: NEXT ROUND spelar animationen men skriver ingenting.
   RoundSummary? _round;
   bool _preview = false;
-  int _newPrs = 0;
+  Map<RoundStat, List<RoundRow>> _roundDetails = const {};
 
   /// DEV-bygget: visa NEXT ROUND utan att rundan är klar. Bara på skärmen.
   bool _previewNextRound = false;
@@ -68,11 +69,18 @@ class _ChainScreenState extends State<ChainScreen> {
   void _openRound(RoundSummary s, {required bool preview}) {
     final repo = widget.app.repo;
     if (repo == null) return;
-    final prs = repo.records().values.where((p) => !p.date.isBefore(s.start) && !p.date.isAfter(s.end)).length;
+    final program = repo.program();
+    final details = roundDetails(
+      summary: s,
+      records: repo.roundRecords(s),
+      sessionNameOf: (e) => repo.sessionNameOf(e, program),
+      nameOf: (id) => repo.exercise(id)?.name ?? id.value,
+      unit: repo.settings().weightUnit,
+    );
     setState(() {
       _round = s;
       _preview = preview;
-      _newPrs = prs;
+      _roundDetails = details;
     });
   }
 
@@ -97,7 +105,7 @@ class _ChainScreenState extends State<ChainScreen> {
           for (final x in program.sessions)
             (letter: letters[x.id] ?? '?', name: x.isRest ? 'Rest day' : x.name, skipped: s.skippedIds.contains(x.id)),
         ],
-        newPrs: _newPrs,
+        prs: _roundDetails[RoundStat.prs] ?? const [],
       ),
     ));
     messenger.showSnackBar(const SnackBar(content: Text('Copied')));
@@ -166,7 +174,7 @@ class _ChainScreenState extends State<ChainScreen> {
                   summary: s,
                   letters: [for (final x in program.sessions) (x.id, letters[x.id] ?? '?')],
                   restIds: {for (final x in program.sessions) if (x.isRest) x.id},
-                  newPrs: _newPrs,
+                  details: _roundDetails,
                   handlesBack: widget.visible,
                   onBack: () => setState(() => _round = null),
                   onCopy: () => _copyRound(s, program),

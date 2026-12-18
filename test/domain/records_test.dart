@@ -41,6 +41,52 @@ WorkoutExercise ex(ExerciseId id, List<SetEntry> sets,
 final d1 = DateTime(2026, 9, 1), d2 = DateTime(2026, 9, 8), d3 = DateTime(2026, 9, 15);
 
 void main() {
+  group('rundans nya PR (Niklas 2026-12-18)', () {
+    WorkoutEntry lift(int d, double kg, {Measure m = Measure.weight, ExerciseId id = bench}) =>
+        entry(DateTime(2026, 9, d), [ex(id, [work(SetValues(weight: kg, reps: 5))], m: m)]);
+    List<NewRecord> round(List<HistoryEntry> h, {Measure? Function(ExerciseId)? measureOf}) => newRecords(
+          personalRecords(h, measureOf: measureOf),
+          h,
+          start: DateTime(2026, 9, 15),
+          end: DateTime(2026, 9, 22),
+          measureOf: measureOf,
+        );
+
+    test('räknas först när övningen är loggad i två pass före rundan', () {
+      expect(round([lift(16, 100)]), isEmpty, reason: 'första gången');
+      expect(round([lift(1, 90), lift(16, 100)]), isEmpty, reason: 'bara en gång före');
+      final r = round([lift(1, 90), lift(8, 95), lift(16, 100)]).single;
+      expect((r.record.value, r.previous.value), (100, 95));
+    });
+
+    test('flera gånger i samma runda är inte flera omgångar', () {
+      expect(round([lift(15, 90), lift(17, 95), lift(19, 100)]), isEmpty);
+      // Samma övning två gånger i ett pass = ett pass.
+      final twice = entry(d1, [ex(bench, [work(const SetValues(weight: 80, reps: 5))]), ex(bench, [work(const SetValues(weight: 85, reps: 5))])]);
+      expect(round([twice, lift(16, 100)]), isEmpty);
+    });
+
+    test('det gamla är rekordet före rundan, och bara rundans rekord är med', () {
+      final r = round([lift(1, 90), lift(8, 95), lift(16, 97), lift(18, 100)]).single;
+      expect((r.record.value, r.previous.value), (100, 95));
+      expect(round([lift(1, 110), lift(8, 95), lift(16, 100)]), isEmpty, reason: 'inget slaget');
+    });
+
+    test('pass med ett annat mätsätt räknas inte som utgångsläge', () {
+      final h = [lift(1, 90, m: Measure.carry), lift(8, 95), lift(16, 100)];
+      expect(round(h, measureOf: (_) => Measure.weight), isEmpty);
+    });
+
+    test('äldst först', () {
+      final h = [
+        for (final id in [bench, chins]) ...[lift(1, 50, id: id), lift(8, 55, id: id)],
+        lift(18, 60),
+        lift(16, 60, id: chins),
+      ];
+      expect(round(h).map((r) => r.record.exerciseId), [chins, bench]);
+    });
+  });
+
   group('personalRecords', () {
     test('bytt mätsätt startar om rekordet; tillbaka ger det gamla igen (2026-10-04)', () {
       final h = [

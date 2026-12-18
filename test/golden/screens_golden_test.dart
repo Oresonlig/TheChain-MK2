@@ -19,6 +19,7 @@ import 'package:the_chain/theme/nano_sakura.dart';
 import 'package:the_chain/theme/nanosuit.dart';
 import 'package:the_chain/ui/chain/chain_screen.dart';
 import 'package:the_chain/ui/chain/round_complete.dart';
+import 'package:the_chain/ui/chain/round_details.dart';
 import 'package:the_chain/ui/charts/chain_chart.dart';
 import 'package:the_chain/ui/workout/workout_screen.dart';
 
@@ -90,7 +91,15 @@ Future<void> _round(WidgetTester tester, ThemeData theme, int pause, String paus
             skippedIds: const {SessionId('C'), SessionId('D')}),
         letters: [for (final id in ids) (SessionId(id), id.startsWith('V') ? 'V' : id)],
         restIds: const {SessionId('V'), SessionId('V2')},
-        newPrs: 3,
+        details: const {
+          RoundStat.sessions: [(title: 'Chest Heavy + Triceps', value: 'Thu, 24 Sep', note: null)],
+          RoundStat.prs: [
+            (title: 'Bench Press (BB)', value: '110 kg × 4', note: 'Before: 107.5 kg × 5'),
+            (title: 'Unilateral Seated Row (Cable)', value: '42.5 kg × 10', note: 'Before: 40 kg × 12'),
+            (title: 'Dead Hang', value: '60 s · BW + 10 kg', note: 'Before: 60 s · BW + 7.5 kg'),
+          ],
+          RoundStat.skipped: [(title: 'Legs', value: 'Mon, 28 Sep', note: 'Sore back')],
+        },
         onBack: () {},
         onCopy: () {},
         onNext: () => true,
@@ -104,6 +113,10 @@ Future<void> _round(WidgetTester tester, ThemeData theme, int pause, String paus
       await tester.pump(Duration(milliseconds: pause - elapsed + 1));
       await tester.pump();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$paused.png'));
+      await tester.tap(find.text('NEW PRS'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/${paused}_open.png'));
       await tester.tap(find.text('NEXT ROUND'));
       await tester.pump();
       elapsed = pause;

@@ -135,6 +135,39 @@ Map<ExerciseId, PersonalRecord> personalRecords(
   return out;
 }
 
+/// Ett rekord satt under en runda, och det som gällde innan rundan.
+typedef NewRecord = ({PersonalRecord record, PersonalRecord previous});
+
+/// Så många pass före rundan ska övningen vara loggad i innan ett nytt rekord
+/// kallas PR. Många övningar är gjorda i åratal utanför appen, så de första
+/// gångerna är bara ett utgångsläge (Niklas 2026-12-18: "PR efter ett par omgångar").
+const minWorkoutsBeforePr = 2;
+
+/// Nuvarande rekord ([records]) satta mellan [start] och [end], äldst först.
+List<NewRecord> newRecords(
+  Map<ExerciseId, PersonalRecord> records,
+  Iterable<HistoryEntry> history, {
+  required DateTime start,
+  required DateTime end,
+  Measure? Function(ExerciseId id)? measureOf,
+}) {
+  final set = records.values.where((p) => !p.date.isBefore(start) && !p.date.isAfter(end)).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  if (set.isEmpty) return const [];
+  final earlier = history.where((e) => e.date.isBefore(start)).toList();
+  final before = personalRecords(earlier, measureOf: measureOf);
+  final workouts = <ExerciseId, Set<WorkoutEntry>>{};
+  for (final (_, _, ex, entry) in _performed(earlier, null)) {
+    if (!_current(ex, measureOf?.call(ex.exerciseId)) || bestSet(ex.measure, ex.sets) == null) continue;
+    workouts.putIfAbsent(ex.exerciseId, () => {}).add(entry);
+  }
+  return [
+    for (final r in set)
+      if (before[r.exerciseId] case final previous?)
+        if (workouts[r.exerciseId]!.length >= minWorkoutsBeforePr) (record: r, previous: previous),
+  ];
+}
+
 /// Värdet som plottas. Kroppsviktsmätsätt visar bara tillagd vikt, så att en
 /// viktnedgång inte ser ut som styrketapp (MK1 3.78.6).
 double? progressionValue(Measure m, SetEntry s) {

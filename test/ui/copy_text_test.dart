@@ -81,7 +81,7 @@ void main() {
         (letter: 'V', name: 'Rest day', skipped: false),
         (letter: 'C', name: 'Back', skipped: false),
       ],
-      newPrs: 1,
+      prs: const [(title: 'Bench Press (BB)', value: '110 kg × 4', note: 'Before: 107.5 kg × 5')],
     );
     expect(text, '''
 ⛓️ The Chain — Round 26 complete
@@ -94,6 +94,9 @@ void main() {
 
 2 sessions · 30 sets · 1 new PR · 1 skipped
 
+🏆 New PRs
+Bench Press (BB): 110 kg × 4 (before: 107.5 kg × 5)
+
 thechain.training
 
 #thechain
@@ -101,8 +104,9 @@ thechain.training
     final plain = buildRoundCopyText(
       summary: RoundSummary(round: 1, start: DateTime(2026, 12, 8), end: DateTime(2026, 12, 8), trained: 1, skipped: 0, sets: 1),
       sessions: const [],
-      newPrs: 0,
+      prs: const [],
     );
+    expect(plain, isNot(contains('PR')));
     expect(plain, contains('📅 8 Dec · 1 day\n'));
     expect(plain, contains('\n1 session · 1 set\n'));
   });

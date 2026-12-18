@@ -23,6 +23,7 @@ import '../../theme/ambient_life.dart';
 import '../../theme/chain_theme.dart';
 import '../../theme/surfaces.dart';
 import 'chain_strip.dart' show ClawPainter, ScarPainter, SkippedLetter, TabMark;
+import 'round_details.dart';
 
 class RoundComplete extends StatefulWidget {
   const RoundComplete({
@@ -30,7 +31,7 @@ class RoundComplete extends StatefulWidget {
     required this.summary,
     required this.letters,
     required this.restIds,
-    required this.newPrs,
+    required this.details,
     required this.onBack,
     required this.onCopy,
     required this.onNext,
@@ -43,7 +44,9 @@ class RoundComplete extends StatefulWidget {
   /// Kedjans bokstäver i programordning (A, B, V …) och vilka som är vilodagar.
   final List<(SessionId, String)> letters;
   final Set<SessionId> restIds;
-  final int newPrs;
+
+  /// Raderna bakom varje siffra; trycks siffran fälls de ut under siffrorna.
+  final Map<RoundStat, List<RoundRow>> details;
   final VoidCallback onBack, onCopy;
 
   /// Startar nästa runda. Falskt = rundan är inte längre klar (ändrad från en
@@ -103,6 +106,11 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
 
   /// Pausläget: knapparna går att trycka på.
   bool _waiting = false;
+
+  /// Siffran vars rader är utfällda (en i taget).
+  RoundStat? _open;
+  final _scroll = ScrollController();
+  final _statsKey = GlobalKey();
   int _beaten = 0;
   Timer? _dub;
 
@@ -129,7 +137,12 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
 
   void _next() {
     if (!_waiting) return;
-    setState(() => _waiting = false); // dubbeltryck
+    setState(() {
+      _waiting = false; // dubbeltryck
+      _open = null;
+    });
+    // Upp till siffran som snart flippar.
+    if (_scroll.hasClients && _scroll.offset > 0) unawaited(_scroll.animateTo(0, duration: _fold, curve: Curves.easeOut));
     if (!widget.onNext() || _still) {
       widget.onDone();
       return;
@@ -137,6 +150,21 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
     _a.animateTo(1, duration: Duration(milliseconds: _tl.total - _tl.pauseAt)).whenComplete(() {
       if (mounted) widget.onDone();
     });
+  }
+
+  static const _fold = Duration(milliseconds: 200);
+
+  void _toggle(RoundStat stat) {
+    setState(() => _open = _open == stat ? null : stat);
+    if (_still) WidgetsBinding.instance.addPostFrameCallback((_) => _showRows());
+  }
+
+  /// Får inte allt plats skrollas siffrorna överst, så att raderna syns och
+  /// samma siffra går att trycka på igen.
+  void _showRows() {
+    final stats = _statsKey.currentContext;
+    if (!mounted || _open == null || stats == null) return;
+    unawaited(Scrollable.ensureVisible(stats, duration: _still ? Duration.zero : _fold, curve: Curves.easeOut));
   }
 
   void _lubDub() {
@@ -174,6 +202,7 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
   @override
   void dispose() {
     _dub?.cancel();
+    _scroll.dispose();
     _a.dispose();
     super.dispose();
   }
@@ -209,7 +238,7 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
           child: Opacity(
             opacity: t,
             child: Padding(
-              padding: const EdgeInsets.only(top: 22),
+              padding: const EdgeInsets.fromLTRB(18, 22, 18, 0),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 GestureDetector(
                   onTap: _next,
@@ -258,7 +287,7 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
     final reset = ms >= tl.flipEnd;
     final rebuild = _Timeline.seg(ms, tl.rebuildStart, tl.rebuildEnd);
 
-    final days = s.days;
+    final days = s.days, prs = widget.details[RoundStat.prs]?.length ?? 0;
     // Vilka pass som hoppades över, i kedjans ordning: "C · D".
     final skippedLetters = [
       for (final (id, letter) in widget.letters)
@@ -267,10 +296,79 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
     final stats = [
       ('${s.sessions}', s.sessions == 1 ? 'SESSION' : 'SESSIONS'),
       ('${s.sets}', 'SETS'),
-      ('${widget.newPrs}', widget.newPrs == 1 ? 'NEW PR' : 'NEW PRS'),
+      ('$prs', prs == 1 ? 'NEW PR' : 'NEW PRS'),
       ('$days', days == 1 ? 'DAY' : 'DAYS'),
       ('${s.restDays}', s.restDays == 1 ? 'REST DAY' : 'REST DAYS'),
       ('${s.skipped}', 'SKIPPED'),
+    ];
+
+    final content = [
+      Text('ROUND', style: text.labelLarge!.copyWith(color: c.textMuted, letterSpacing: 6)),
+      const SizedBox(height: 10),
+      _FlipCounter(from: s.round, to: s.round + 1, t: flip, lid: _heart),
+      const SizedBox(height: 12),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: reset
+            ? KeyedSubtree(key: const ValueKey(true), child: _fresh(context, c))
+            : KeyedSubtree(key: const ValueKey(false), child: _complete(context, c, s.round)),
+      ),
+      const SizedBox(height: 18),
+      // Summeringen: tänds en ruta i taget — "priset".
+      for (var row = 0; row < 2; row++)
+        Padding(
+          key: row == 0 ? _statsKey : null,
+          padding: EdgeInsets.only(top: row == 0 ? 0 : 12),
+          // Överkant: "C · D" under SKIPPED får inte lyfta radens siffror.
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var i = row * 3; i < row * 3 + 3; i++)
+              Expanded(
+                child: Opacity(
+                  opacity: _Timeline.seg(
+                    ms,
+                    _Timeline.statsStart + i * _Timeline.statStep,
+                    _Timeline.statsStart + (i + 1) * _Timeline.statStep + 200,
+                  ),
+                  child: _stat(context, c, RoundStat.values[i], stats[i].$1, stats[i].$2,
+                      // Nästa runda har börjat: inget mer att fälla ut.
+                      arrow: _waiting || ms < tl.pauseAt,
+                      warn: i == 5 && s.skipped > 0,
+                      detail: i == 5 ? skippedLetters : null),
+                ),
+              ),
+          ]),
+        ),
+      if (_still)
+        _rows(context, c)
+      else
+        AnimatedSize(
+          duration: _fold,
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          onEnd: _showRows,
+          child: _rows(context, c),
+        ),
+      const SizedBox(height: 22),
+      Transform.scale(
+        scale: pulse,
+        // Hjärtslag: bokstäverna sitter på en åder (stumpen före varje böna) i
+        // stället för mellanrum.
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: _heart ? 0 : 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, (id, letter)) in widget.letters.indexed)
+              _letter(context, c, id, letter, i, n,
+                  rest: widget.restIds.contains(id),
+                  lit: !reset && (_heart ? ms >= _Timeline.litAt(i) : wave * n > i),
+                  litAge: _heart ? ms - _Timeline.litAt(i) : null,
+                  skipped: s.skippedIds.contains(id),
+                  reset: reset,
+                  rebuild: rebuild),
+          ],
+        ),
+      ),
     ];
 
     return Opacity(
@@ -278,66 +376,21 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
       child: ColoredBox(
         color: c.background.withValues(alpha: .72),
         child: Center(
-          child: SingleChildScrollView(
+          child: Padding(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
               child: Transform.scale(
                 scale: .94 + .06 * Curves.easeOut.transform(fadeIn),
                 child: Glass(
-                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
+                  // Innehållet skrollar, knapparna ligger alltid kvar nederst.
+                  padding: const EdgeInsets.only(bottom: 22),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('ROUND', style: text.labelLarge!.copyWith(color: c.textMuted, letterSpacing: 6)),
-                    const SizedBox(height: 10),
-                    _FlipCounter(from: s.round, to: s.round + 1, t: flip, lid: _heart),
-                    const SizedBox(height: 12),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: reset
-                          ? KeyedSubtree(key: const ValueKey(true), child: _fresh(context, c))
-                          : KeyedSubtree(key: const ValueKey(false), child: _complete(context, c, s.round)),
-                    ),
-                    const SizedBox(height: 18),
-                    // Summeringen: tänds en ruta i taget — "priset".
-                    for (var row = 0; row < 2; row++)
-                      Padding(
-                        padding: EdgeInsets.only(top: row == 0 ? 0 : 12),
-                        // Överkant: "C · D" under SKIPPED får inte lyfta radens siffror.
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          for (var col = 0; col < 3; col++)
-                            Expanded(
-                              child: Opacity(
-                                opacity: _Timeline.seg(
-                                  ms,
-                                  _Timeline.statsStart + (row * 3 + col) * _Timeline.statStep,
-                                  _Timeline.statsStart + (row * 3 + col + 1) * _Timeline.statStep + 200,
-                                ),
-                                child: _stat(context, c, stats[row * 3 + col].$1, stats[row * 3 + col].$2,
-                                    warn: row * 3 + col == 5 && s.skipped > 0,
-                                    detail: row * 3 + col == 5 ? skippedLetters : null),
-                              ),
-                            ),
-                        ]),
-                      ),
-                    const SizedBox(height: 22),
-                    Transform.scale(
-                      scale: pulse,
-                      // Hjärtslag: bokstäverna sitter på en åder (stumpen före
-                      // varje böna) i stället för mellanrum.
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: _heart ? 0 : 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final (i, (id, letter)) in widget.letters.indexed)
-                            _letter(context, c, id, letter, i, n,
-                                rest: widget.restIds.contains(id),
-                                lit: !reset && (_heart ? ms >= _Timeline.litAt(i) : wave * n > i),
-                                litAge: _heart ? ms - _Timeline.litAt(i) : null,
-                                skipped: s.skippedIds.contains(id),
-                                reset: reset,
-                                rebuild: rebuild),
-                        ],
+                    Flexible(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(18, 20, 18, 0),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: content),
                       ),
                     ),
                     _buttons(context, c, ms),
@@ -367,15 +420,69 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
         style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: c.textBody),
       );
 
-  Widget _stat(BuildContext context, ChainTheme c, String value, String label, {bool warn = false, String? detail}) {
+  /// En siffra. Finns det rader bakom den går den att trycka på; pilen bredvid
+  /// visar det, utan att flytta siffran från mitten.
+  Widget _stat(BuildContext context, ChainTheme c, RoundStat stat, String value, String label,
+      {required bool arrow, bool warn = false, String? detail}) {
     final text = Theme.of(context).textTheme;
-    return Column(children: [
-      Text(value, style: text.headlineSmall!.copyWith(color: warn ? c.fail : c.textStrong)),
+    final open = _open == stat;
+    final hasRows = widget.details[stat]?.isNotEmpty ?? false;
+    final column = Column(children: [
+      Stack(clipBehavior: Clip.none, children: [
+        Text(value, style: text.headlineSmall!.copyWith(color: warn ? c.fail : c.textStrong)),
+        if (hasRows && arrow)
+          Positioned(
+            right: -20,
+            top: 0,
+            bottom: 0,
+            child: Icon(open ? Icons.expand_less : Icons.expand_more, size: 18, color: open ? c.accent : c.textMuted),
+          ),
+      ]),
       const SizedBox(height: 2),
-      Text(label, textAlign: TextAlign.center, style: text.labelSmall!.copyWith(color: c.textMuted, letterSpacing: 1.5)),
+      Text(label,
+          textAlign: TextAlign.center,
+          style: text.labelSmall!.copyWith(color: open ? c.accent : c.textMuted, letterSpacing: 1.5)),
       if (detail != null && detail.isNotEmpty)
         Text(detail, textAlign: TextAlign.center, style: text.labelSmall!.copyWith(color: c.fail, letterSpacing: 1.5)),
     ]);
+    if (!hasRows) return column;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _waiting ? () => _toggle(stat) : null,
+        child: column,
+      ),
+    );
+  }
+
+  /// Raderna bakom den öppna siffran.
+  Widget _rows(BuildContext context, ChainTheme c) {
+    final rows = widget.details[_open] ?? const <RoundRow>[];
+    if (rows.isEmpty) return const SizedBox(width: double.infinity);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final r in rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: c.ruleAbove,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 3, child: Text(r.title, style: text.bodyMedium!.copyWith(color: c.textStrong))),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: Text(r.value, textAlign: TextAlign.end, style: text.bodyMedium!.copyWith(color: c.textBody)),
+                ),
+              ]),
+              if (r.note case final n?) Text(n, style: text.bodySmall),
+            ]),
+          ),
+      ]),
+    );
   }
 
   /// Före omladdningen: tänds av vågen — ett överhoppat pass tänds INTE utan

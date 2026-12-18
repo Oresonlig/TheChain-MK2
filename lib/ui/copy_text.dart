@@ -5,6 +5,8 @@ library;
 import 'dart:math';
 
 import '../domain/domain.dart';
+import 'chain/round_details.dart';
+import 'format.dart';
 import 'units.dart';
 
 /// MK1:s etiketter per tidsspann (SESSION_LABELS).
@@ -37,28 +39,23 @@ String sessionLabel(DateTime t, Random rnd) {
   return arr[rnd.nextInt(arr.length)];
 }
 
-String _dayMonth(DateTime d) {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${d.day} ${months[d.month - 1]}';
-}
-
-String _date(DateTime d) {
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return '${days[d.weekday - 1]}, ${_dayMonth(d)}';
-}
-
 const _footer = ['thechain.training', '', '#thechain', '#gymlife'];
 
-/// "Copy" av en klar runda (Niklas 2026-12-18): passens namn och rundans
-/// siffror, inga övningar eller set — en överblick, som fönstret.
+/// "Copy" av en klar runda (Niklas 2026-12-18): passens namn, rundans siffror
+/// och en rad per nytt PR. Inga set — en överblick, som fönstret.
 String buildRoundCopyText({
   required RoundSummary summary,
   required List<({String letter, String name, bool skipped})> sessions,
-  required int newPrs,
+  required List<RoundRow> prs,
 }) {
   final s = summary;
   String n(int v, String one, String many) => '$v ${v == 1 ? one : many}';
-  final from = _dayMonth(s.start), to = _dayMonth(s.end);
+  String pr(RoundRow r) {
+    final note = r.note;
+    return '${r.title}: ${r.value}${note == null ? '' : ' (${note[0].toLowerCase()}${note.substring(1)})'}';
+  }
+
+  final from = fmtDayMonth(s.start), to = fmtDayMonth(s.end);
   return [
     '⛓️ The Chain — Round ${s.round} complete',
     '📅 ${from == to ? to : '$from – $to'} · ${n(s.days, 'day', 'days')}',
@@ -68,10 +65,11 @@ String buildRoundCopyText({
     [
       n(s.sessions, 'session', 'sessions'),
       n(s.sets, 'set', 'sets'),
-      if (newPrs > 0) n(newPrs, 'new PR', 'new PRs'),
+      if (prs.isNotEmpty) n(prs.length, 'new PR', 'new PRs'),
       if (s.skipped > 0) '${s.skipped} skipped',
     ].join(' · '),
     '',
+    if (prs.isNotEmpty) ...['🏆 New PRs', for (final r in prs) pr(r), ''],
     ..._footer,
   ].join('\n');
 }
@@ -87,7 +85,7 @@ String buildCopyText({
   final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   final lines = <String>[
     '💪 The Chain — $sessionName',
-    '📅 ${_date(t)}',
+    '📅 ${fmtWeekday(t)}',
     '🕒 $hm — ${sessionLabel(t, random ?? Random())}',
     '',
   ];

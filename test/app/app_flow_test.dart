@@ -606,7 +606,22 @@ void main() {
     }
     expect(find.text('ROUND 1 COMPLETE'), findsOneWidget);
     expect(find.text('SESSION'), findsOneWidget);
-    expect(find.text('NEW PR'), findsOneWidget);
+    // Första gången övningen loggas är ett utgångsläge, inget PR (Niklas 2026-12-18).
+    expect(find.text('NEW PRS'), findsOneWidget);
+    // Tryck på en siffra: raderna fälls ut. Samma igen: ihop. 0 gör inget.
+    await tester.tap(find.text('NEW PRS'));
+    await tester.pump();
+    expect(find.byIcon(Icons.expand_less), findsNothing);
+    await tester.tap(find.text('SETS'));
+    await tester.pump();
+    expect(find.text('1 set'), findsOneWidget);
+    await tester.tap(find.text('DAY'));
+    await tester.pump();
+    expect(find.text('1 set'), findsNothing, reason: 'en öppen i taget');
+    expect(find.text('Started'), findsOneWidget);
+    await tester.tap(find.text('DAY'));
+    await tester.pump();
+    expect(find.text('Started'), findsNothing);
     // Står kvar tills man väljer (Niklas 2026-12-18); tryck bredvid gör inget.
     await tester.tapAt(const Offset(200, 200));
     await tester.pump(const Duration(minutes: 1));
