@@ -55,7 +55,6 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: widget.app.onResume);
-    widget.app.addListener(_onApp);
     if (widget.whatsNew != null) WidgetsBinding.instance.addPostFrameCallback((_) => _whatsNew(widget.whatsNew!));
   }
 
@@ -81,15 +80,8 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    widget.app.removeListener(_onApp);
     _lifecycle.dispose();
     super.dispose();
-  }
-
-  /// Rundan stängdes från en annan flik ("in progress"-bannern): till kedjan,
-  /// där ROUND COMPLETE visas.
-  void _onApp() {
-    if (widget.app.pendingRound != null && _tab != 0 && mounted) setState(() => _tab = 0);
   }
 
   @override

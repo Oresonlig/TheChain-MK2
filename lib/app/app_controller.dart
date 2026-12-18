@@ -963,11 +963,8 @@ class AppController extends ChangeNotifier {
     await syncNow();
   }
 
-  /// NEXT ROUND trycktes → kedjevyn visar "ROUND COMPLETE" en gång. Aldrig vid
-  /// appstart, import eller synk från en annan enhet.
-  RoundSummary? pendingRound;
-
-  /// NEXT ROUND (Niklas 2026-11-04): den klara rundan stängs, nästa börjar.
+  /// NEXT ROUND i rundans fönster (Niklas 2026-12-18): den klara rundan stängs,
+  /// nästa börjar. Fram till dess går allt att ångra.
   /// Stämpeln är aldrig tidigare än rundans slut — telefonernas klockor kan gå olika.
   Future<void> startNextRound() async {
     final r = repo!;
@@ -980,16 +977,8 @@ class AppController extends ChangeNotifier {
       now,
       meta: ChainMeta(restarts: m.restarts, roundOffset: m.roundOffset, nextRoundAt: now.isAfter(s.end) ? now : s.end),
     );
-    pendingRound = s;
     notifyListeners();
     await syncNow();
-  }
-
-  /// Hämtar och nollställer — visas exakt en gång.
-  RoundSummary? takePendingRound() {
-    final s = pendingRound;
-    pendingRound = null;
-    return s;
   }
 
   Future<void> undoSkip(SkippedEntry entry) async {

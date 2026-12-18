@@ -71,6 +71,42 @@ void main() {
     expect(withNote, endsWith('\n📝 Slept 4 h\n\nthechain.training\n\n#thechain\n#gymlife'));
   });
 
+  test('klar runda: passens namn och siffrorna, inga set (Niklas 2026-12-18)', () {
+    final text = buildRoundCopyText(
+      summary: RoundSummary(
+          round: 26, start: DateTime(2026, 12, 8, 19), end: DateTime(2026, 12, 17, 7), trained: 3, skipped: 1, restDays: 1, sets: 30),
+      sessions: const [
+        (letter: 'A', name: 'Chest + Tri', skipped: false),
+        (letter: 'B', name: 'Legs', skipped: true),
+        (letter: 'V', name: 'Rest day', skipped: false),
+        (letter: 'C', name: 'Back', skipped: false),
+      ],
+      newPrs: 1,
+    );
+    expect(text, '''
+⛓️ The Chain — Round 26 complete
+📅 8 Dec – 17 Dec · 10 days
+
+✓ A · Chest + Tri
+✗ B · Legs (skipped)
+✓ V · Rest day
+✓ C · Back
+
+2 sessions · 30 sets · 1 new PR · 1 skipped
+
+thechain.training
+
+#thechain
+#gymlife''');
+    final plain = buildRoundCopyText(
+      summary: RoundSummary(round: 1, start: DateTime(2026, 12, 8), end: DateTime(2026, 12, 8), trained: 1, skipped: 0, sets: 1),
+      sessions: const [],
+      newPrs: 0,
+    );
+    expect(plain, contains('📅 8 Dec · 1 day\n'));
+    expect(plain, contains('\n1 session · 1 set\n'));
+  });
+
   test('etiketten följer tidsspannet', () {
     expect(sessionLabel(DateTime(2026, 1, 1, 7), Random(0)),
         isIn(['Morning Session', 'Dawn Patrol', 'Early Bird', 'Sunrise Lift', 'First Light', 'Respawn', 'Sunbreak']));

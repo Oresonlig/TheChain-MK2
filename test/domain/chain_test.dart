@@ -75,6 +75,13 @@ void main() {
     expect(restarted.lastRound, isNull);
   });
 
+  test('rundans dagar är kalenderdagar: kväll till morgon räknar båda (2026-12-18)', () {
+    RoundSummary r(DateTime s, DateTime e) => RoundSummary(round: 1, start: s, end: e, trained: 1, skipped: 0);
+    expect(r(DateTime(2026, 12, 8, 19), DateTime(2026, 12, 17, 7)).days, 10);
+    expect(r(DateTime(2026, 12, 8, 7), DateTime(2026, 12, 8, 19)).days, 1);
+    expect(r(DateTime(2026, 3, 28, 12), DateTime(2026, 3, 30, 12)).days, 3, reason: 'sommartid');
+  });
+
   test('ärr/klösmärkets frö = posten som hanterade passet, följer med ROUND COMPLETE', () {
     final st = chainState(program, [trained(a, 1), skippedOn(b, 2), trained(b, 3)]);
     expect(st.marks, {a: day(1).millisecondsSinceEpoch, b: day(3).millisecondsSinceEpoch});

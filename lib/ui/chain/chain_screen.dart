@@ -2,6 +2,8 @@
 /// övningar och "förra gången", och knappen för att starta/fortsätta.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -51,8 +53,10 @@ class ChainScreen extends StatefulWidget {
 class _ChainScreenState extends State<ChainScreen> {
   SessionId? _selected;
 
-  /// "ROUND N COMPLETE" som visas just nu (null = ingen).
-  RoundSummary? _celebrate;
+  /// Den klara rundan vars fönster är öppet (null = inget). [_preview] =
+  /// DEV-knappen: NEXT ROUND spelar animationen men skriver ingenting.
+  RoundSummary? _round;
+  bool _preview = false;
   int _newPrs = 0;
 
   /// DEV-bygget: visa NEXT ROUND utan att rundan är klar. Bara på skärmen.
@@ -60,27 +64,42 @@ class _ChainScreenState extends State<ChainScreen> {
 
   DateTime get _now => (widget.now ?? DateTime.now)();
 
-  /// AppController säger när en egen handling stängde rundan (alla vägar:
-  /// pass, vilodag, överhopp, "in progress"-bannern). Visas först när kedjan
-  /// syns överst — inte bakom passvyn eller på en annan flik.
-  void _maybeCelebrate(BuildContext context) {
-    if (!widget.visible || widget.app.pendingRound == null) return;
-    if (ModalRoute.of(context)?.isCurrent == false) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final s = widget.app.takePendingRound();
-      if (s != null) _celebrateNow(s);
+  void _openRound(RoundSummary s, {required bool preview}) {
+    final repo = widget.app.repo;
+    if (repo == null) return;
+    final prs = repo.records().values.where((p) => !p.date.isBefore(s.start) && !p.date.isAfter(s.end)).length;
+    setState(() {
+      _round = s;
+      _preview = preview;
+      _newPrs = prs;
     });
   }
 
-  void _celebrateNow(RoundSummary s) {
-    final repo = widget.app.repo;
-    if (repo == null || !mounted) return;
-    final prs = repo.records().values.where((p) => !p.date.isBefore(s.start) && !p.date.isAfter(s.end)).length;
+  /// NEXT ROUND i fönstret — först här byts rundan.
+  bool _nextRound() {
+    final ready = _preview || widget.app.repo?.chain().awaitingNext != null;
     setState(() {
-      _celebrate = s;
-      _newPrs = prs;
+      _selected = null;
+      _previewNextRound = false;
     });
+    if (ready && !_preview) unawaited(widget.app.startNextRound());
+    return ready;
+  }
+
+  Future<void> _copyRound(RoundSummary s, Program program) async {
+    final letters = ChainStrip.letters(program);
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(
+      text: buildRoundCopyText(
+        summary: s,
+        sessions: [
+          for (final x in program.sessions)
+            (letter: letters[x.id] ?? '?', name: x.isRest ? 'Rest day' : x.name, skipped: s.skippedIds.contains(x.id)),
+        ],
+        newPrs: _newPrs,
+      ),
+    ));
+    messenger.showSnackBar(const SnackBar(content: Text('Copied')));
   }
 
   Future<void> _openWorkout(SessionId id) async {
@@ -129,16 +148,14 @@ class _ChainScreenState extends State<ChainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    _maybeCelebrate(context);
     return ListenableBuilder(
       listenable: widget.app,
       builder: (context, _) {
-        _maybeCelebrate(context);
         return ChainScaffold(
         ambient: widget.app.repo?.settings().ambientEffects ?? true,
         child: Stack(children: [
           _content(context),
-          if ((_celebrate, widget.app.repo) case (final s?, final repo?))
+          if ((_round, widget.app.repo) case (final s?, final repo?))
             Positioned.fill(
               child: Builder(builder: (context) {
                 final program = repo.program();
@@ -149,7 +166,11 @@ class _ChainScreenState extends State<ChainScreen> {
                   letters: [for (final x in program.sessions) (x.id, letters[x.id] ?? '?')],
                   restIds: {for (final x in program.sessions) if (x.isRest) x.id},
                   newPrs: _newPrs,
-                  onDone: () => setState(() => _celebrate = null),
+                  handlesBack: widget.visible,
+                  onBack: () => setState(() => _round = null),
+                  onCopy: () => _copyRound(s, program),
+                  onNext: _nextRound,
+                  onDone: () => setState(() => _round = null),
                 );
               }),
             ),
@@ -239,30 +260,23 @@ class _ChainScreenState extends State<ChainScreen> {
                 animate: repo.settings().ambientEffects,
                 onSelect: (id) => setState(() => _selected = id),
               ),
-              // Rundan är klar: gå vidare, eller backa och ändra ett pass först
-              // (Niklas 2026-11-04). ROUND COMPLETE spelas när man trycker.
+              // Rundan är klar: öppna överblicken, eller ändra ett pass först
+              // (Niklas 2026-11-04, 2026-12-18). Rundan byts inne i fönstret.
               if (chain.awaitingNext != null || _previewNextRound) ...[
                 const SizedBox(height: 16),
                 GestureDetector(
-                  onTap: () async {
-                    final preview = chain.awaitingNext == null;
-                    setState(() {
-                      _selected = null;
-                      _previewNextRound = false;
-                    });
-                    if (preview) {
-                      _celebrateNow(chain.lastRound ??
-                          RoundSummary(
-                            round: chain.round,
-                            start: _now.subtract(const Duration(days: 8)),
-                            end: _now,
-                            trained: program.sessions.length,
-                            skipped: 0,
-                          ));
-                    } else {
-                      await widget.app.startNextRound();
-                    }
-                  },
+                  onTap: () => _openRound(
+                    chain.awaitingNext ??
+                        chain.lastRound ??
+                        RoundSummary(
+                          round: chain.round,
+                          start: _now.subtract(const Duration(days: 8)),
+                          end: _now,
+                          trained: program.sessions.length,
+                          skipped: 0,
+                        ),
+                    preview: chain.awaitingNext == null,
+                  ),
                   child: PrimaryRim(
                     enabled: true,
                     child: Raised(

@@ -64,8 +64,9 @@ AppController _app(FakeBackend b) => AppController(b, syncDelay: Duration.zero);
 /// Rundturen har sin egen bild; övriga passvyns-bilder visar vyn utan den.
 Future<void> _tourSeen(AppController app) => app.updateSettings(app.repo!.settings().copyWith(workoutTourSeen: true));
 
-/// ROUND COMPLETE i ett tema; bilderna tas vid [shots] (ms → namn).
-Future<void> _round(WidgetTester tester, ThemeData theme, Map<int, String> shots) async {
+/// ROUND COMPLETE i ett tema; bilderna tas vid [shots] (ms → namn). Vid [pause]
+/// väntar fönstret: en egen bild, sedan NEXT ROUND.
+Future<void> _round(WidgetTester tester, ThemeData theme, int pause, String paused, Map<int, String> shots) async {
   await _loadSaira();
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.625;
@@ -88,12 +89,23 @@ Future<void> _round(WidgetTester tester, ThemeData theme, Map<int, String> shots
         letters: [for (final id in ids) (SessionId(id), id.startsWith('V') ? 'V' : id)],
         restIds: const {SessionId('V'), SessionId('V2')},
         newPrs: 3,
+        onBack: () {},
+        onCopy: () {},
+        onNext: () => true,
         onDone: () {},
       ),
     ),
   ));
   var elapsed = 0;
   for (final MapEntry(key: ms, value: name) in shots.entries) {
+    if (elapsed < pause && ms > pause) {
+      await tester.pump(Duration(milliseconds: pause - elapsed + 1));
+      await tester.pump();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$paused.png'));
+      await tester.tap(find.text('NEXT ROUND'));
+      await tester.pump();
+      elapsed = pause;
+    }
     await tester.pump(Duration(milliseconds: ms - elapsed));
     elapsed = ms;
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
@@ -105,7 +117,7 @@ void main() {
   testWidgets('runda klar, Cosmic: hjärtslag, ögonlock, kedjan växer fram', (tester) async {
     // 9 bokstäver: slag 600–2900 (lub/dub var 460 ms), puls –3300, lock
     // 3500–4400 (stängt ~3950), uppväxt 4600–6580, fade 8080–8580 ms.
-    await _round(tester, buildThemeData(cosmicHorror), {
+    await _round(tester, buildThemeData(cosmicHorror), 3300, 'round_cosmic_pause', {
       1700: 'round_cosmic_beat',
       3150: 'round_cosmic_lit',
       3800: 'round_cosmic_lid1',
@@ -118,7 +130,7 @@ void main() {
   testWidgets('runda klar: fönster, våg, fallbladsflip, uppbyggnad', (tester) async {
     // 9 bokstäver: våg 600–1950, puls –2350, flip 2550–3450,
     // uppbyggnad 3650–5630, fade 7130–7630 ms.
-    await _round(tester, nanosuitThemeData(), {
+    await _round(tester, nanosuitThemeData(), 2350, 'round_pause', {
       1200: 'round_wave',
       2300: 'round_lit',
       2950: 'round_flip1',

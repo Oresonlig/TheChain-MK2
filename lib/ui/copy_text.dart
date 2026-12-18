@@ -37,10 +37,43 @@ String sessionLabel(DateTime t, Random rnd) {
   return arr[rnd.nextInt(arr.length)];
 }
 
+String _dayMonth(DateTime d) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]}';
+}
+
 String _date(DateTime d) {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]}';
+  return '${days[d.weekday - 1]}, ${_dayMonth(d)}';
+}
+
+const _footer = ['thechain.training', '', '#thechain', '#gymlife'];
+
+/// "Copy" av en klar runda (Niklas 2026-12-18): passens namn och rundans
+/// siffror, inga övningar eller set — en överblick, som fönstret.
+String buildRoundCopyText({
+  required RoundSummary summary,
+  required List<({String letter, String name, bool skipped})> sessions,
+  required int newPrs,
+}) {
+  final s = summary;
+  String n(int v, String one, String many) => '$v ${v == 1 ? one : many}';
+  final from = _dayMonth(s.start), to = _dayMonth(s.end);
+  return [
+    '⛓️ The Chain — Round ${s.round} complete',
+    '📅 ${from == to ? to : '$from – $to'} · ${n(s.days, 'day', 'days')}',
+    '',
+    for (final x in sessions) '${x.skipped ? '✗' : '✓'} ${x.letter} · ${x.name}${x.skipped ? ' (skipped)' : ''}',
+    '',
+    [
+      n(s.sessions, 'session', 'sessions'),
+      n(s.sets, 'set', 'sets'),
+      if (newPrs > 0) n(newPrs, 'new PR', 'new PRs'),
+      if (s.skipped > 0) '${s.skipped} skipped',
+    ].join(' · '),
+    '',
+    ..._footer,
+  ].join('\n');
 }
 
 String buildCopyText({
@@ -77,10 +110,5 @@ String buildCopyText({
   }
   // Sist i innehållet (Niklas 2026-10-05): guld för PT-Claude.
   if (workout.note case final n?) lines..add('📝 $n')..add('');
-  lines
-    ..add('thechain.training')
-    ..add('')
-    ..add('#thechain')
-    ..add('#gymlife');
-  return lines.join('\n');
+  return [...lines, ..._footer].join('\n');
 }

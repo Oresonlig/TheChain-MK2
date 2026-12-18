@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:the_chain/app/app_controller.dart';
 import 'package:the_chain/app/updater.dart';
@@ -371,8 +372,6 @@ void main() {
     await tester.tap(find.text('Finish'));
     await tester.runAsync(() => pumpEventQueue());
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 5)); // ev. ROUND COMPLETE (stilla: 4 s)
-    await tester.pumpAndSettle();
     expect(find.text('Appearance').hitTestable(), findsNothing, reason: 'inte kvar i Settings');
     expect(find.textContaining('sessions done').hitTestable(), findsOneWidget, reason: 'kedjan');
   });
@@ -513,10 +512,10 @@ void main() {
     await tester.tap(find.text('NEXT ROUND'));
     await tester.pump();
     expect(find.byType(RoundComplete), findsOneWidget);
-    expect(find.text('NEXT ROUND'), findsNothing);
-    await tester.pump(const Duration(seconds: 5)); // stilla: 4 s
+    await tester.tap(find.text('NEXT ROUND').last); // fönstrets
     await tester.pumpAndSettle();
     expect(find.byType(RoundComplete), findsNothing);
+    expect(find.text('NEXT ROUND'), findsNothing);
 
     final chain = app.repo!.chain();
     expect(chain.round, round);
@@ -605,17 +604,50 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('NEXT ROUND'), findsNothing);
     expect(find.text('ROUND 1 COMPLETE'), findsOneWidget);
     expect(find.text('SESSION'), findsOneWidget);
     expect(find.text('NEW PR'), findsOneWidget);
-    // Går inte att trycka bort (2026-10-06) — stänger sig själv.
+    // Står kvar tills man väljer (Niklas 2026-12-18); tryck bredvid gör inget.
     await tester.tapAt(const Offset(200, 200));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(minutes: 1));
     expect(find.text('ROUND 1 COMPLETE'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5)); // stilla läge: 4 s, sedan stängt
+    expect(app.repo!.chain().awaitingNext, isNotNull, reason: 'rundan byts inte av att titta');
+
+    // COPY: rundan som text, fönstret kvar.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tap(find.text('COPY').last); // fönstrets, inte passets under
+    await tester.pump();
+    expect(copied, contains('Round 1 complete'));
+    expect(copied, contains('✓ A · '));
+    expect(find.text('ROUND 1 COMPLETE'), findsOneWidget);
+
+    // BACK och telefonens bakåtknapp: rundan är öppen, passet går att ångra.
+    await tester.tap(find.text('BACK'));
+    await tester.pump();
+    expect(find.text('ROUND 1 COMPLETE'), findsNothing);
+    expect(find.text('UNDO'), findsOneWidget);
+    await tester.tap(find.text('NEXT ROUND'));
+    await tester.pump();
+    expect(find.text('ROUND 1 COMPLETE'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('ROUND 1 COMPLETE'), findsNothing);
+    expect(app.repo!.chain().round, 1);
+
+    // NEXT ROUND i fönstret byter runda.
+    await tester.tap(find.text('NEXT ROUND'));
+    await tester.pump();
+    await tester.tap(find.text('NEXT ROUND').last);
+    await tester.runAsync(() => pumpEventQueue());
     await tester.pumpAndSettle();
     expect(find.text('ROUND 1 COMPLETE'), findsNothing);
+    expect(find.text('NEXT ROUND'), findsNothing);
+    expect(app.repo!.chain().round, 2);
     expect(find.text('TRAIN AGAIN'), findsNothing);
     final h = app.repo!.history();
     expect(h.length, 1);

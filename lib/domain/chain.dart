@@ -40,6 +40,10 @@ class RoundSummary {
   final int restDays, sets;
 
   int get sessions => trained - restDays;
+
+  /// Kalenderdagar, första och sista inräknade. UTC: sommartid ger annars 23 h.
+  int get days =>
+      DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays + 1;
 }
 
 class ChainState {

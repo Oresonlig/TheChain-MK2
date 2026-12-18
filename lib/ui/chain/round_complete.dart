@@ -2,9 +2,12 @@
 /// "som ett litet pris i slutet av ett lopp"). Bokstäverna tänds en i taget
 /// som en våg, kedjan pulserar, rundnumret flippar som en fallbladsklocka
 /// (nya siffran faller ner över den gamla), sedan byggs kedjan upp igen en
-/// bokstav i taget. En runda tar 8–9 dagar, så animationen får ta sin tid:
-/// den går INTE att trycka bort och stänger sig själv. Minska rörelse: samma
-/// fönster stilla, slutläget direkt.
+/// bokstav i taget. En runda tar 8–9 dagar, så animationen får ta sin tid.
+///
+/// Två steg (Niklas 2026-12-18: "att den pausar, så man kan titta på det"):
+/// vågen och siffrorna, sedan STÅR fönstret kvar tills användaren väljer.
+/// BACK = rundan är fortfarande öppen, COPY = dela den, NEXT ROUND = nästa runda
+/// börjar och resten av animationen spelas. Minska rörelse: pausläget direkt.
 library;
 
 import 'dart:async';
@@ -15,6 +18,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/haptics.dart';
 import '../../domain/domain.dart';
+import '../../theme/active_mark.dart';
 import '../../theme/ambient_life.dart';
 import '../../theme/chain_theme.dart';
 import '../../theme/surfaces.dart';
@@ -27,7 +31,11 @@ class RoundComplete extends StatefulWidget {
     required this.letters,
     required this.restIds,
     required this.newPrs,
+    required this.onBack,
+    required this.onCopy,
+    required this.onNext,
     required this.onDone,
+    this.handlesBack = true,
   });
 
   final RoundSummary summary;
@@ -36,7 +44,17 @@ class RoundComplete extends StatefulWidget {
   final List<(SessionId, String)> letters;
   final Set<SessionId> restIds;
   final int newPrs;
+  final VoidCallback onBack, onCopy;
+
+  /// Startar nästa runda. Falskt = rundan är inte längre klar (ändrad från en
+  /// annan enhet): fönstret stängs utan att låtsas byta runda.
+  final bool Function() onNext;
+
+  /// Animationen efter NEXT ROUND är färdig.
   final VoidCallback onDone;
+
+  /// Telefonens bakåtknapp = BACK. Av när fliken inte syns.
+  final bool handlesBack;
 
   @override
   State<RoundComplete> createState() => _RoundCompleteState();
@@ -47,7 +65,9 @@ class _Timeline {
   _Timeline(int n, {this.heartbeat = false}) {
     waveEnd = heartbeat ? waveStart + (n + 1) ~/ 2 * beatMs : waveStart + n * 150;
     pulseEnd = waveEnd + 400;
-    flipStart = pulseEnd + 200;
+    // Siffrorna ska hinna tändas även i en kort kedja.
+    pauseAt = math.max(pulseEnd, statsStart + 6 * statStep + 200);
+    flipStart = pauseAt + 200;
     flipEnd = flipStart + 900;
     rebuildStart = flipEnd + 200;
     rebuildEnd = rebuildStart + n * 220;
@@ -55,13 +75,16 @@ class _Timeline {
     total = fadeStart + 500;
   }
 
-  static const fadeIn = 500, waveStart = 600, statsStart = 300, statStep = 180;
+  static const fadeIn = 500, waveStart = 600, statsStart = 300, statStep = 180, buttons = 300;
 
   /// Hjärtslaget: ett slag (lub + dub) tänder två bokstäver.
   /// ~130 slag/min — ett upphetsat hjärta, och fönstret håller sig kring 8 s.
   static const beatMs = 460, dubMs = 150;
   final bool heartbeat;
   late final int waveEnd, pulseEnd, flipStart, flipEnd, rebuildStart, rebuildEnd, fadeStart, total;
+
+  /// Här stannar fönstret tills användaren väljer.
+  late final int pauseAt;
 
   /// När bokstav [i] tänds av hjärtslaget: jämna på lub, udda på dub.
   static int litAt(int i) => waveStart + i ~/ 2 * beatMs + (i.isOdd ? dubMs : 0);
@@ -74,12 +97,14 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
   late final bool _heart = context.chain.details.round == RoundStyle.heartbeat;
   late final _Timeline _tl = _Timeline(widget.letters.length, heartbeat: _heart);
   late final AnimationController _a = AnimationController(vsync: this, duration: Duration(milliseconds: _tl.total));
-  bool _closing = false;
   bool _started = false;
   bool _still = false;
   bool _landed = false;
+
+  /// Pausläget: knapparna går att trycka på.
+  bool _waiting = false;
   int _beaten = 0;
-  Timer? _hold, _dub;
+  Timer? _dub;
 
   @override
   void didChangeDependencies() {
@@ -90,12 +115,28 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
     _heart ? _lubDub() : Haptics.heavy();
 
     _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final pause = _tl.pauseAt / _tl.total;
     if (_still) {
-      _hold = Timer(const Duration(seconds: 4), _close);
+      _a.value = pause;
+      _waiting = true;
     } else {
       _a.addListener(_onTick);
-      _a.forward().whenComplete(_close);
+      _a.animateTo(pause, duration: Duration(milliseconds: _tl.pauseAt)).whenComplete(() {
+        if (mounted) setState(() => _waiting = true);
+      });
     }
+  }
+
+  void _next() {
+    if (!_waiting) return;
+    setState(() => _waiting = false); // dubbeltryck
+    if (!widget.onNext() || _still) {
+      widget.onDone();
+      return;
+    }
+    _a.animateTo(1, duration: Duration(milliseconds: _tl.total - _tl.pauseAt)).whenComplete(() {
+      if (mounted) widget.onDone();
+    });
   }
 
   void _lubDub() {
@@ -130,15 +171,8 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
     }
   }
 
-  void _close() {
-    if (_closing || !mounted) return;
-    _closing = true;
-    widget.onDone();
-  }
-
   @override
   void dispose() {
-    _hold?.cancel();
     _dub?.cancel();
     _a.dispose();
     super.dispose();
@@ -147,36 +181,84 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final c = context.chain;
-    // Absorberar alla tryck: går inte att trycka bort, och inget under nås.
-    return AbsorbPointer(
-      child: _still
-          ? _frame(context, c, 0, still: true)
-          : AnimatedBuilder(animation: _a, builder: (context, _) => _frame(context, c, _a.value * _tl.total)),
+    // Bakgrunden (ColoredBox) tar alla tryck: bara knapparna stänger, och
+    // inget under nås.
+    return PopScope(
+      canPop: !widget.handlesBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _waiting) widget.onBack();
+      },
+      child: BlockSemantics(
+        child: AnimatedBuilder(animation: _a, builder: (context, _) => _frame(context, c, _a.value * _tl.total)),
+      ),
     );
   }
 
-  Widget _frame(BuildContext context, ChainTheme c, double ms, {bool still = false}) {
+  /// NEXT ROUND, BACK och COPY. Fälls ut vid pausen och ihop när nästa runda
+  /// börjar, så att fönstret aldrig har ett tomt fält.
+  Widget _buttons(BuildContext context, ChainTheme c, double ms) {
+    final t = Curves.easeOut.transform(_Timeline.seg(ms, _tl.pauseAt - _Timeline.buttons, _tl.pauseAt) *
+        (1 - _Timeline.seg(ms, _tl.pauseAt, _tl.pauseAt + _Timeline.buttons)));
+    if (t == 0) return const SizedBox.shrink();
+    return IgnorePointer(
+      ignoring: !_waiting,
+      child: ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: t,
+          child: Opacity(
+            opacity: t,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(
+                  onTap: _next,
+                  child: PrimaryRim(
+                    enabled: true,
+                    child: Raised(
+                      material: c.raisedActive,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: Text('NEXT ROUND',
+                            style: Theme.of(context).textTheme.labelLarge!.copyWith(color: c.onAccent)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: GhostButton(label: 'BACK', onTap: widget.onBack)),
+                  const SizedBox(width: 10),
+                  Expanded(child: GhostButton(label: 'COPY', leadingIcon: Icons.copy, onTap: widget.onCopy)),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _frame(BuildContext context, ChainTheme c, double ms) {
     final text = Theme.of(context).textTheme;
     final s = widget.summary;
     final tl = _tl;
     final n = widget.letters.length;
 
-    final fadeIn = still ? 1.0 : _Timeline.seg(ms, 0, _Timeline.fadeIn);
-    final fadeOut = still ? 0.0 : _Timeline.seg(ms, tl.fadeStart, tl.total);
+    final fadeIn = _Timeline.seg(ms, 0, _Timeline.fadeIn);
+    final fadeOut = _Timeline.seg(ms, tl.fadeStart, tl.total);
     final opacity = (fadeIn * (1 - fadeOut)).clamp(0.0, 1.0);
-    final wave = still ? 1.0 : _Timeline.seg(ms, _Timeline.waveStart, tl.waveEnd);
+    final wave = _Timeline.seg(ms, _Timeline.waveStart, tl.waveEnd);
     final p = _Timeline.seg(ms, tl.waveEnd, tl.pulseEnd);
     double thump(double c, double w) => math.exp(-math.pow((p - c) / w, 2).toDouble());
-    final pulse = still
-        ? 1.0
-        : _heart
-            ? 1 + .05 * (thump(.25, .12) + .6 * thump(.65, .12)) // kedjan slår: lub-dub
-            : 1 + .06 * math.sin(p * math.pi);
-    final flip = still ? 1.0 : Curves.easeIn.transform(_Timeline.seg(ms, tl.flipStart, tl.flipEnd));
-    final reset = still || ms >= tl.flipEnd;
-    final rebuild = still ? 1.0 : _Timeline.seg(ms, tl.rebuildStart, tl.rebuildEnd);
+    final pulse = _heart
+        ? 1 + .05 * (thump(.25, .12) + .6 * thump(.65, .12)) // kedjan slår: lub-dub
+        : 1 + .06 * math.sin(p * math.pi);
+    final flip = Curves.easeIn.transform(_Timeline.seg(ms, tl.flipStart, tl.flipEnd));
+    final reset = ms >= tl.flipEnd;
+    final rebuild = _Timeline.seg(ms, tl.rebuildStart, tl.rebuildEnd);
 
-    final days = s.end.difference(s.start).inDays + 1;
+    final days = s.days;
     // Vilka pass som hoppades över, i kedjans ordning: "C · D".
     final skippedLetters = [
       for (final (id, letter) in widget.letters)
@@ -196,7 +278,7 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
       child: ColoredBox(
         color: c.background.withValues(alpha: .72),
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
@@ -209,18 +291,12 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
                     const SizedBox(height: 10),
                     _FlipCounter(from: s.round, to: s.round + 1, t: flip, lid: _heart),
                     const SizedBox(height: 12),
-                    // Stilla läge: båda raderna på en gång (annars syns aldrig "COMPLETE").
-                    if (still) ...[
-                      _complete(context, c, s.round),
-                      const SizedBox(height: 4),
-                      _fresh(context, c),
-                    ] else
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
-                        child: reset
-                            ? KeyedSubtree(key: const ValueKey(true), child: _fresh(context, c))
-                            : KeyedSubtree(key: const ValueKey(false), child: _complete(context, c, s.round)),
-                      ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: reset
+                          ? KeyedSubtree(key: const ValueKey(true), child: _fresh(context, c))
+                          : KeyedSubtree(key: const ValueKey(false), child: _complete(context, c, s.round)),
+                    ),
                     const SizedBox(height: 18),
                     // Summeringen: tänds en ruta i taget — "priset".
                     for (var row = 0; row < 2; row++)
@@ -231,13 +307,11 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
                           for (var col = 0; col < 3; col++)
                             Expanded(
                               child: Opacity(
-                                opacity: still
-                                    ? 1
-                                    : _Timeline.seg(
-                                        ms,
-                                        _Timeline.statsStart + (row * 3 + col) * _Timeline.statStep,
-                                        _Timeline.statsStart + (row * 3 + col + 1) * _Timeline.statStep + 200,
-                                      ),
+                                opacity: _Timeline.seg(
+                                  ms,
+                                  _Timeline.statsStart + (row * 3 + col) * _Timeline.statStep,
+                                  _Timeline.statsStart + (row * 3 + col + 1) * _Timeline.statStep + 200,
+                                ),
                                 child: _stat(context, c, stats[row * 3 + col].$1, stats[row * 3 + col].$2,
                                     warn: row * 3 + col == 5 && s.skipped > 0,
                                     detail: row * 3 + col == 5 ? skippedLetters : null),
@@ -258,14 +332,15 @@ class _RoundCompleteState extends State<RoundComplete> with SingleTickerProvider
                           for (final (i, (id, letter)) in widget.letters.indexed)
                             _letter(context, c, id, letter, i, n,
                                 rest: widget.restIds.contains(id),
-                                lit: !reset && (_heart ? (still || ms >= _Timeline.litAt(i)) : wave * n > i),
-                                litAge: _heart && !still ? ms - _Timeline.litAt(i) : null,
+                                lit: !reset && (_heart ? ms >= _Timeline.litAt(i) : wave * n > i),
+                                litAge: _heart ? ms - _Timeline.litAt(i) : null,
                                 skipped: s.skippedIds.contains(id),
                                 reset: reset,
                                 rebuild: rebuild),
                         ],
                       ),
                     ),
+                    _buttons(context, c, ms),
                   ]),
                 ),
               ),

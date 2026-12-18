@@ -72,7 +72,7 @@ void main() {
     expect(wc.canFinish, isFalse, reason: 'FINISH släckt efter avslut');
   });
 
-  test('klar runda väntar på NEXT ROUND, sedan ROUND COMPLETE en gång (Niklas 2026-11-04)', () async {
+  test('klar runda väntar på NEXT ROUND (Niklas 2026-11-04)', () async {
     final app = await ready();
     final before = app.repo!.chain().round;
     await app.skipSession(const SessionId('A'), 'showing a colleague');
@@ -83,14 +83,12 @@ void main() {
     expect(held.round, before, reason: 'rundan står kvar');
     expect(held.next, isNull);
     expect(held.isDone(const SessionId('V')), isTrue);
-    expect(app.pendingRound, isNull, reason: 'inget firande förrän NEXT ROUND');
+    final s = held.awaitingNext!;
+    // B var redan gjord (MK1-datan): gjort vinner över överhopp.
+    expect((s.round, s.skipped, s.restDays), (before, 1, 1));
     await app.startNextRound();
     expect(app.repo!.chain().round, before + 1);
     expect(app.repo!.chain().awaitingNext, isNull);
-    final s = app.takePendingRound()!;
-    // B var redan gjord (MK1-datan): gjort vinner över överhopp.
-    expect((s.round, s.skipped, s.restDays), (before, 1, 1));
-    expect(app.takePendingRound(), isNull, reason: 'visas exakt en gång');
     await app.startNextRound();
     expect(app.repo!.chain().round, before + 1, reason: 'dubbeltryck hoppar inte över en runda');
   });
