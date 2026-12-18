@@ -14,7 +14,7 @@ void main() {
 
   group('bästa hittills', () {
     final pts = [
-      ChartPoint(DateTime(2026, 1, 1), 100, highlight: true),
+      ChartPoint(DateTime(2026, 1, 1), 100), // första gången: inget PR, men linjen börjar här
       ChartPoint(DateTime(2026, 3, 1), 130, highlight: true),
       ChartPoint(DateTime(2026, 5, 1), 65),
       ChartPoint(DateTime(2026, 9, 20), 70),

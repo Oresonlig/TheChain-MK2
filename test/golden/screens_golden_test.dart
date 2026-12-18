@@ -21,6 +21,7 @@ import 'package:the_chain/ui/chain/chain_screen.dart';
 import 'package:the_chain/ui/chain/round_complete.dart';
 import 'package:the_chain/ui/chain/round_details.dart';
 import 'package:the_chain/ui/charts/chain_chart.dart';
+import 'package:the_chain/ui/progress/exercise_detail_screen.dart';
 import 'package:the_chain/ui/workout/workout_screen.dart';
 
 import '../app/app_flow_test.dart' show mk1;
@@ -729,6 +730,29 @@ void main() {
     await tester.tap(find.text('3M'));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/chart_pr_3m.png'));
+  });
+
+  testWidgets('PR-grafen: First log i alla teman', (tester) async {
+    final app = await chartApp(tester);
+    for (final (name, theme) in [('nanosuit', nanosuit), ('cosmic', cosmicHorror), ('sakura', nanoSakura)]) {
+      await _phone(
+          tester,
+          MaterialApp(
+            key: ValueKey(name),
+            theme: buildThemeData(theme),
+            home: Scaffold(body: ExerciseDetailScreen(app: app, exerciseId: const ExerciseId('ex_bench_press_bb'))),
+          ));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('ALL'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tapAt(tester.getTopLeft(find.byType(ChainChart)) + const Offset(8, 120));
+      await tester.pump(const Duration(seconds: 1));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/first_log_$name.png'));
+      await tester.ensureVisible(find.text('First log', skipOffstage: false));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('First log'), findsOneWidget);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/first_log_list_$name.png'));
+    }
   });
 
   testWidgets('dev home efter import', (tester) async {

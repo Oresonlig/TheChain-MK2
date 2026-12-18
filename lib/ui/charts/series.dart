@@ -113,7 +113,7 @@ ChartSeries prSeries(
         p.date,
         plotValue(p.measure, p.value, s),
         highlight: p.isPr,
-        label: '${_short(p.date)} · ${setText(p)}${p.isPr ? ' · PR' : ''}',
+        label: '${_short(p.date)} · ${setText(p)}${p.isPr ? ' · PR' : p.isFirst ? ' · First log' : ''}',
       ),
   ];
   final dots = inWindow(all, (p) => p.x, w);

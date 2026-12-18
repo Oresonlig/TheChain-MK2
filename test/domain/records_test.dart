@@ -190,17 +190,26 @@ void main() {
         entry(d2, [ex(bench, [work(const SetValues(weight: 95, reps: 5))])]),
       ], bench);
       expect(pts.map((p) => p.value), [100, 95, 105]);
-      expect(pts.map((p) => p.isPr), [true, false, true]);
+      expect(pts.map((p) => p.isPr), [false, false, true], reason: 'första gången är ett utgångsläge');
+      expect(pts.map((p) => p.isFirst), [true, false, false]);
       expect(pts.last.set.values.weight, 105, reason: 'passets bästa set följer med (grafetiketten)');
     });
 
     test('PR-markering följer RECORDS: fler reps på samma vikt är också PR', () {
       final pts = progression([
-        entry(d1, [ex(bench, [work(const SetValues(weight: 130, reps: 1))])]),
-        entry(d2, [ex(bench, [work(const SetValues(weight: 130, reps: 2))])]),
-        entry(d3, [ex(bench, [work(const SetValues(weight: 130, reps: 2))])]),
+        for (final (d, reps) in [(1, 1), (2, 2), (3, 3), (4, 3)])
+          entry(DateTime(2026, 9, d), [ex(bench, [work(SetValues(weight: 130, reps: reps))])]),
       ], bench);
-      expect(pts.map((p) => p.isPr), [true, true, false]);
+      expect(pts.map((p) => p.isPr), [false, false, true, false], reason: 'PR först från tredje passet');
+    });
+
+    test('samma övning två gånger i ett pass är ett pass', () {
+      WorkoutEntry twice(DateTime d, double a, double b) => entry(d, [
+            for (final kg in [a, b]) ex(bench, [work(SetValues(weight: kg, reps: 5))]),
+          ]);
+      final pts = progression([twice(d1, 80, 80), twice(d2, 90, 80), twice(d3, 100, 80)], bench);
+      expect(pts.where((p) => p.isPr).map((p) => p.value), [100]);
+      expect(pts.where((p) => p.isFirst).length, 1);
     });
 
     test('kroppsviktsövning plottar bara tillagd vikt — viktnedgång straffas inte', () {

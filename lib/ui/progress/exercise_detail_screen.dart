@@ -116,6 +116,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> with ChartR
                         SizedBox(width: 104, child: Text(fmtDate(p.date), style: text.bodySmall)),
                         Expanded(child: Text(fmtSet(p.set, p.measure, s), style: text.titleMedium)),
                         if (p.isPr) Text('PR', style: text.labelSmall!.copyWith(color: c.accentBright)),
+                        if (p.isFirst) Text('First log', style: text.labelSmall),
                       ]),
                     ),
                   ),

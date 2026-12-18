@@ -36,6 +36,7 @@ class ProgressionPoint {
     required this.date,
     required this.value,
     required this.isPr,
+    required this.isFirst,
     required this.set,
     required this.measure,
     required this.entry,
@@ -45,8 +46,12 @@ class ProgressionPoint {
   final DateTime date;
   final double value;
 
-  /// Nytt PR vid den här punkten — samma regel som RECORDS (värde, sedan tiebreak).
+  /// Nytt PR vid den här punkten: slår allt tidigare (värde, sedan tiebreak) och
+  /// övningen är loggad i minst [minWorkoutsBeforePr] pass före.
   final bool isPr;
+
+  /// Första gången övningen loggas: "First log", inget PR (Niklas 2026-12-18).
+  final bool isFirst;
 
   /// Passets bästa set (för etiketten "130 kg × 1") och mätsättet det loggades i.
   final SetEntry set;
@@ -138,8 +143,8 @@ Map<ExerciseId, PersonalRecord> personalRecords(
 /// Ett rekord satt under en runda, och det som gällde innan rundan.
 typedef NewRecord = ({PersonalRecord record, PersonalRecord previous});
 
-/// Så många pass före rundan ska övningen vara loggad i innan ett nytt rekord
-/// kallas PR. Många övningar är gjorda i åratal utanför appen, så de första
+/// Så många tidigare pass ska övningen vara loggad i innan ett nytt rekord
+/// kallas PR: före rundan i överblicken, före passet i Progress. Många övningar är gjorda i åratal utanför appen, så de första
 /// gångerna är bara ett utgångsläge (Niklas 2026-12-18: "PR efter ett par omgångar").
 const minWorkoutsBeforePr = 2;
 
@@ -186,14 +191,25 @@ List<ProgressionPoint> progression(Iterable<HistoryEntry> history, ExerciseId id
   final rows = _performed(history, id).toList().reversed;
   final out = <ProgressionPoint>[];
   (double, double)? high;
+  final workouts = <WorkoutEntry>{};
   for (final (date, _, ex, entry) in rows) {
     if (!_current(ex, measure)) continue;
     final b = bestSet(ex.measure, ex.sets, valueOf: (s) => progressionValue(ex.measure, s));
     if (b == null) continue;
     final (set, v, tb) = b;
-    final isPr = high == null || v > high.$1 || (v == high.$1 && tb > high.$2);
-    if (isPr) high = (v, tb);
-    out.add(ProgressionPoint(date: date, value: v, isPr: isPr, set: set, measure: ex.measure, entry: entry, rowId: ex.id));
+    final isBest = high == null || v > high.$1 || (v == high.$1 && tb > high.$2);
+    if (isBest) high = (v, tb);
+    workouts.add(entry);
+    out.add(ProgressionPoint(
+      date: date,
+      value: v,
+      isPr: isBest && workouts.length > minWorkoutsBeforePr, // det här passet inräknat
+      isFirst: out.isEmpty,
+      set: set,
+      measure: ex.measure,
+      entry: entry,
+      rowId: ex.id,
+    ));
   }
   return out;
 }

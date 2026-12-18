@@ -42,7 +42,8 @@ String sessionLabel(DateTime t, Random rnd) {
 const _footer = ['thechain.training', '', '#thechain', '#gymlife'];
 
 /// "Copy" av en klar runda (Niklas 2026-12-18): passens namn, rundans siffror
-/// och en rad per nytt PR. Inga set — en överblick, som fönstret.
+/// och de nya PR:en. Inga set — en överblick, som fönstret. Korta rader och luft
+/// mellan blocken: WhatsApps smala bubblor bryter långa rader mitt i.
 String buildRoundCopyText({
   required RoundSummary summary,
   required List<({String letter, String name, bool skipped})> sessions,
@@ -50,26 +51,27 @@ String buildRoundCopyText({
 }) {
   final s = summary;
   String n(int v, String one, String many) => '$v ${v == 1 ? one : many}';
-  String pr(RoundRow r) {
-    final note = r.note;
-    return '${r.title}: ${r.value}${note == null ? '' : ' (${note[0].toLowerCase()}${note.substring(1)})'}';
-  }
-
   final from = fmtDayMonth(s.start), to = fmtDayMonth(s.end);
   return [
-    '⛓️ The Chain — Round ${s.round} complete',
-    '📅 ${from == to ? to : '$from – $to'} · ${n(s.days, 'day', 'days')}',
+    '⛓️ The Chain',
+    'Round ${s.round} complete',
+    '',
+    '📅 ${from == to ? to : '$from – $to'}',
+    n(s.days, 'day', 'days'),
     '',
     for (final x in sessions) '${x.skipped ? '✗' : '✓'} ${x.letter} · ${x.name}${x.skipped ? ' (skipped)' : ''}',
     '',
-    [
-      n(s.sessions, 'session', 'sessions'),
-      n(s.sets, 'set', 'sets'),
-      if (prs.isNotEmpty) n(prs.length, 'new PR', 'new PRs'),
-      if (s.skipped > 0) '${s.skipped} skipped',
-    ].join(' · '),
+    '📊 Summary',
+    n(s.sessions, 'session', 'sessions'),
+    n(s.sets, 'set', 'sets'),
+    if (prs.isNotEmpty) n(prs.length, 'new PR', 'new PRs'),
+    if (s.skipped > 0) '${s.skipped} skipped',
     '',
-    if (prs.isNotEmpty) ...['🏆 New PRs', for (final r in prs) pr(r), ''],
+    if (prs.isNotEmpty) ...[
+      '🏆 New PRs',
+      '',
+      for (final r in prs) ...[r.title, r.value, ?r.note, ''],
+    ],
     ..._footer,
   ].join('\n');
 }

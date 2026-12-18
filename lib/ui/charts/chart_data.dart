@@ -110,17 +110,21 @@ class ChartSeries {
 List<T> inWindow<T>(List<T> items, DateTime Function(T) dateOf, ChartWindow w) =>
     items.where((e) => w.contains(dateOf(e))).toList();
 
-/// "Bästa hittills": ett steg per PR i fönstret. Ett PR satt före fönstret syns
-/// ändå — det blir första steget, vid fönstrets första pass (Niklas: se hur
-/// långt ifrån det bästa man ligger, även i månadsvyn).
+/// "Bästa hittills": ett steg per nytt bästa i fönstret. Ett bästa satt före
+/// fönstret syns ändå — det blir första steget, vid fönstrets första pass
+/// (Niklas: se hur långt ifrån det bästa man ligger, även i månadsvyn). Räknas
+/// på värdet, inte PR-märket: linjen börjar vid första gången, som inte är ett PR.
 List<ChartPoint> bestSoFarSteps(List<ChartPoint> all, ChartWindow w) {
-  final prs = all.where((p) => p.highlight).toList();
+  final bests = <ChartPoint>[];
+  for (final p in all) {
+    if (bests.isEmpty || p.y > bests.last.y) bests.add(p);
+  }
   final from = w.from;
-  final before = from == null ? null : prs.where((p) => p.x.isBefore(from)).lastOrNull;
+  final before = from == null ? null : bests.where((p) => p.x.isBefore(from)).lastOrNull;
   final first = all.where((p) => w.contains(p.x)).firstOrNull;
   return [
     if (before != null && first != null) ChartPoint(first.x, before.y),
-    ...prs.where((p) => w.contains(p.x)),
+    ...bests.where((p) => w.contains(p.x)),
   ];
 }
 
