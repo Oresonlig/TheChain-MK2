@@ -15,6 +15,7 @@ import 'package:the_chain/theme/eye_tab.dart';
 import 'package:the_chain/theme/ambient_life.dart';
 import 'package:the_chain/theme/chain_theme.dart';
 import 'package:the_chain/theme/cosmic_horror.dart';
+import 'package:the_chain/theme/nano_sakura.dart';
 import 'package:the_chain/theme/nanosuit.dart';
 import 'package:the_chain/ui/chain/round_complete.dart';
 import 'package:the_chain/ui/charts/chain_chart.dart';
@@ -137,6 +138,15 @@ void main() {
       3250: 'round_flip2',
       4500: 'round_rebuild',
       6500: 'round_final',
+    });
+  });
+
+  testWidgets('runda klar, Sakura: ljust tema', (tester) async {
+    await _round(tester, buildThemeData(nanoSakura), 2350, 'round_sakura_pause', {
+      1200: 'round_sakura_wave',
+      3250: 'round_sakura_flip',
+      4500: 'round_sakura_rebuild', // textbytet startar först när en bild ritas
+      6500: 'round_sakura_final',
     });
   });
 
