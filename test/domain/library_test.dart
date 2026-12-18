@@ -35,6 +35,11 @@ void main() {
     expect(exerciseLibrary.where((e) => e.name.endsWith('(KB)')).length, 8);
   });
 
+  test('2026-12-18: Preacher Curl (Cable), båda armarna som standard', () {
+    final e = libraryExercise(const ExerciseId('ex_preacher_curl_cable'))!;
+    expect((e.group, e.unilateral, e.measure), (MuscleGroup.arms, false, Measure.weight));
+  });
+
   test('resolveExercise: egen övning först, justering applicerad', () {
     const myId = ExerciseId('custom_1');
     const mine = Exercise(id: myId, name: 'My Press', group: MuscleGroup.chest, measure: Measure.weight, isCustom: true);

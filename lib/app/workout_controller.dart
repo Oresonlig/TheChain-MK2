@@ -62,14 +62,18 @@ class WorkoutController extends ChangeNotifier {
     return null;
   }
 
-  void _apply(Workout Function() op) {
+  /// Sant = ändringen gick. Läs INTE [error] efteråt: skärmen kvitterar det
+  /// redan i notifyListeners ([takeError]), så det är null igen.
+  bool _apply(Workout Function() op) {
     if (closedElsewhere) {
       error = _closedMessage;
       notifyListeners();
-      return;
+      return false;
     }
+    var ok = false;
     try {
       workout = op();
+      ok = true;
       error = null;
       repo.saveActiveWorkout(workout, _now());
       onChanged?.call();
@@ -77,6 +81,7 @@ class WorkoutController extends ChangeNotifier {
       error = e.message;
     }
     notifyListeners();
+    return ok;
   }
 
   static const _closedMessage = 'This session was finished or discarded on another device';
@@ -164,7 +169,7 @@ class WorkoutController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void swapTemporarily(String rowId, ExerciseId to) =>
+  bool swapTemporarily(String rowId, ExerciseId to) =>
       _apply(() => swapTemporarilyOp(workout, rowId, _catalogue(to), repo.history(), newId));
 
   /// Permanent byte: ändrar programmet och byter även i det här passet.
@@ -176,8 +181,14 @@ class WorkoutController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    swapTemporarily(rowId, to);
-    if (error != null) return;
+    // Platsen kan ha tagits bort i Program medan passet pågår.
+    final slots = repo.program().sessionById(workout.sessionId)?.slots ?? const <Slot>[];
+    if (!slots.any((s) => s.id == slot)) {
+      error = 'No longer in the program — swap for this session only';
+      notifyListeners();
+      return;
+    }
+    if (!swapTemporarily(rowId, to)) return; // loggade set: programmet rörs inte
     final p = swapPermanentlyOp(repo.program(), workout.sessionId, slot, to);
     await repo.saveProgram(p, _now());
     // I passet är det nu programmets övning, inte ett tillfälligt byte.
@@ -224,6 +235,52 @@ class WorkoutController extends ChangeNotifier {
     _apply(() => detachFromProgram(workout, rowId));
     if (expandedRowId == rowId && !workout.exercises.any((x) => x.id == rowId)) expandedRowId = _firstOpen();
     notifyListeners();
+  }
+
+  /// Extran blir permanent: en plats sist i passets program (MK1:s "+ Program",
+  /// Niklas 2026-12-18). Loggade set ligger kvar på raden. Returnerar platsen
+  /// (för UNDO), null om det inte gick ([error] säger varför).
+  Future<SlotId?> addToProgram(String rowId) async {
+    if (closedElsewhere) {
+      error = _closedMessage;
+      notifyListeners();
+      return null;
+    }
+    final r = workout.exercises.firstWhere((x) => x.id == rowId);
+    if (!r.isExtra) return null; // redan i programmet
+    final slot = SlotId(newId());
+    final Program p;
+    try {
+      p = addSlot(repo.program(), workout.sessionId, Slot(id: slot, exerciseId: r.exerciseId));
+    } on WorkoutError {
+      error = 'This session is no longer in your program';
+      notifyListeners();
+      return null;
+    }
+    await repo.saveProgram(p, _now());
+    _apply(() => setRowSlot(workout, rowId, slot));
+    return slot;
+  }
+
+  /// UNDO: platsen bort ur programmet, raden är extra igen. Är passet avslutat
+  /// under tiden ändras bara programmet.
+  Future<void> undoAddToProgram(String rowId, SlotId slot) async {
+    if (repo.program().sessionById(workout.sessionId) != null) {
+      await repo.saveProgram(removeSlot(repo.program(), workout.sessionId, slot), _now());
+      onChanged?.call();
+    }
+    // Läs om: passet kan ha öppnats på nytt (egen controller) sedan dess.
+    final fresh = repo.activeWorkouts().where((w) => w.id == workout.id).firstOrNull;
+    if (fresh == null || !fresh.exercises.any((x) => x.id == rowId)) return;
+    workout = fresh;
+    _apply(() => setRowSlot(workout, rowId, null));
+  }
+
+  /// Övningens taggar ändrades inne i passet ([saved] är redan sparad). Sant =
+  /// radens set lades om efter det nya schemat; falskt = dagens set är kvar.
+  bool applyExerciseTags(String rowId, Exercise saved, {required bool schemeChanged}) {
+    final reset = schemeChanged && setsUntouched(workout.exercises.firstWhere((x) => x.id == rowId));
+    return _apply(() => applyTags(workout, saved, schemeChanged: schemeChanged, newId: newId)) && reset;
   }
 
   // ── anteckningar ──

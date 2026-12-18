@@ -290,6 +290,53 @@ void main() {
     expect(app.repo!.activeWorkoutFor(const SessionId('A'))!.exercises.length, 3);
   });
 
+  test('Add permanently: extran får en plats sist i programmet, loggat kvar; UNDO = extra igen (Niklas 2026-12-18)', () async {
+    final app = await ready();
+    const a = SessionId('A'), curl = ExerciseId('ex_preacher_curl_cable');
+    final wc = app.openWorkout(a);
+    final before = app.repo!.program().sessionById(a)!.slots.length;
+    wc.addExtra(curl);
+    final row = wc.workout.exercises.last;
+    wc.setValues(row.id, row.sets.first.id, const SetValues(weight: 20, reps: 10));
+    wc.toggleLog(row.id, row.sets.first.id);
+
+    final slot = await wc.addToProgram(row.id);
+    final slots = app.repo!.program().sessionById(a)!.slots;
+    expect((slots.length, slots.last.id, slots.last.exerciseId), (before + 1, slot, curl));
+    expect((wc.workout.exercises.last.id, wc.workout.exercises.last.isExtra), (row.id, false));
+    expect(wc.workout.exercises.last.sets.first.isLogged, isTrue);
+    expect(await wc.addToProgram(row.id), isNull, reason: 'ingen dubblett');
+    expect(app.repo!.program().sessionById(a)!.slots.length, before + 1);
+
+    await wc.undoAddToProgram(row.id, slot!);
+    expect(app.repo!.program().sessionById(a)!.slots.length, before);
+    expect(app.repo!.activeWorkoutFor(a)!.exercises.last.isExtra, isTrue);
+    expect(wc.workout.exercises.last.sets.first.isLogged, isTrue);
+  });
+
+  test('permanent byte med loggade set nekas HELT — även när skärmen kvitterar felet (2026-12-18)', () async {
+    final app = await ready();
+    const a = SessionId('A');
+    final wc = app.openWorkout(a);
+    final errors = <String>[];
+    wc.addListener(() {
+      final e = wc.takeError(); // som passvyn
+      if (e != null) errors.add(e);
+    });
+    final row = wc.workout.exercises.first;
+    logAll(wc, row);
+    await wc.swapPermanently(row.id, const ExerciseId('ex_preacher_curl_cable'));
+    expect(errors, ['Unlog the sets before swapping']);
+    expect(app.repo!.program().sessionById(a)!.slots.first.exerciseId, row.exerciseId);
+
+    // Platsen borttagen i Program mitt i passet: besked, ingen krasch.
+    final second = wc.workout.exercises[1];
+    await app.editProgram((p) => removeSlot(p, a, second.slotId!));
+    await wc.swapPermanently(second.id, const ExerciseId('ex_preacher_curl_cable'));
+    expect(errors.last, contains('No longer in the program'));
+    expect(wc.workout.exercises[1].exerciseId, second.exerciseId);
+  });
+
   test('ett pass i taget: nytt pass medan ett annat pågår nekas; samma pass återupptas', () async {
     final app = await ready();
     final a = app.openWorkout(const SessionId('A'));

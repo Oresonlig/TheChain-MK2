@@ -15,19 +15,25 @@ import '../workout/exercise_picker.dart' show groupLabel;
 
 /// Redigerar [exercise], eller skapar en ny egen övning med [newName] som
 /// förslag. Returnerar den sparade övningen, null om bladet stängdes.
-Future<Exercise?> showExerciseSheet(BuildContext context, {required AppController app, Exercise? exercise, String newName = ''}) =>
+///
+/// [tagsOnly] (inne i passet, Niklas 2026-12-18): bara Ramp/Singles och L/R.
+/// Mätsätt, namn och borttagning hör hemma i Program — raden i passet bär
+/// redan sitt mätsätt.
+Future<Exercise?> showExerciseSheet(BuildContext context,
+        {required AppController app, Exercise? exercise, String newName = '', bool tagsOnly = false}) =>
     showModalBottomSheet<Exercise>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _ExerciseSheet(app: app, exercise: exercise, newName: newName),
+      builder: (_) => _ExerciseSheet(app: app, exercise: exercise, newName: newName, tagsOnly: tagsOnly),
     );
 
 class _ExerciseSheet extends StatefulWidget {
-  const _ExerciseSheet({required this.app, required this.exercise, required this.newName});
+  const _ExerciseSheet({required this.app, required this.exercise, required this.newName, required this.tagsOnly});
   final AppController app;
   final Exercise? exercise;
   final String newName;
+  final bool tagsOnly;
 
   @override
   State<_ExerciseSheet> createState() => _ExerciseSheetState();
@@ -45,7 +51,7 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
   bool _saving = false;
 
   bool get _isNew => widget.exercise == null;
-  bool get _editsIdentity => _isNew || widget.exercise!.isCustom;
+  bool get _editsIdentity => !widget.tagsOnly && (_isNew || widget.exercise!.isCustom);
 
   Future<void> _save() async {
     setState(() {
@@ -122,7 +128,9 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Text(_isNew ? 'NEW EXERCISE' : e!.name.toUpperCase(), style: text.titleMedium!.copyWith(letterSpacing: 2)),
-          if (!_editsIdentity) Text('Library exercise · changes apply in every session', style: text.bodySmall),
+          if (!_editsIdentity)
+            Text(widget.tagsOnly ? 'Applies to this exercise in every session' : 'Library exercise · changes apply in every session',
+                style: text.bodySmall),
           if (_editsIdentity) ...[
             label('NAME'),
             TextField(
@@ -140,13 +148,15 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
               onChanged: (g) => setState(() => _group = g ?? _group),
             ),
           ],
-          label('MEASURED AS'),
-          DropdownButton<Measure>(
-            value: _measure,
-            isExpanded: true,
-            items: [for (final m in Measure.values) DropdownMenuItem(value: m, child: Text(measureDescription(m)))],
-            onChanged: (m) => setState(() => _measure = m ?? _measure),
-          ),
+          if (!widget.tagsOnly) ...[
+            label('MEASURED AS'),
+            DropdownButton<Measure>(
+              value: _measure,
+              isExpanded: true,
+              items: [for (final m in Measure.values) DropdownMenuItem(value: m, child: Text(measureDescription(m)))],
+              onChanged: (m) => setState(() => _measure = m ?? _measure),
+            ),
+          ],
           // Tydlig indikator: rekordet börjar om (Niklas 2026-10-04).
           if (e != null && _measure != e.measure)
             Container(
@@ -217,7 +227,7 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
               child: Center(child: Text(_isNew ? 'CREATE' : 'SAVE', style: text.labelLarge!.copyWith(color: c.onAccent))),
             ),
           ),
-          if (e != null && e.isCustom)
+          if (e != null && e.isCustom && !widget.tagsOnly)
             Center(
               child: TextButton(
                 onPressed: _archive,

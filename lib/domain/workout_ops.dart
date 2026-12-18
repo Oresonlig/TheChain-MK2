@@ -25,13 +25,13 @@ class WorkoutError implements Exception {
   String toString() => 'WorkoutError: $message';
 }
 
-List<SetEntry> _freshSets(Exercise e, Iterable<HistoryEntry> history, IdGen newId) {
-  final c = defaultCounts(e, history);
-  return [
-    for (var i = 0; i < c.warmup; i++) SetEntry(id: SetId(newId()), kind: SetKind.warmup),
-    for (var i = 0; i < c.work; i++) SetEntry(id: SetId(newId()), kind: SetKind.work),
-  ];
-}
+List<SetEntry> _setsFor(SetCounts c, IdGen newId) => [
+      for (var i = 0; i < c.warmup; i++) SetEntry(id: SetId(newId()), kind: SetKind.warmup),
+      for (var i = 0; i < c.work; i++) SetEntry(id: SetId(newId()), kind: SetKind.work),
+    ];
+
+List<SetEntry> _freshSets(Exercise e, Iterable<HistoryEntry> history, IdGen newId) =>
+    _setsFor(defaultCounts(e, history), newId);
 
 WorkoutExercise _row(Exercise e, Iterable<HistoryEntry> history, IdGen newId, {SlotId? slot}) =>
     WorkoutExercise(
@@ -216,6 +216,50 @@ Workout detachFromProgram(Workout w, String rowId) {
               status: x.status,
               sets: x.sets,
             ),
+  ]);
+}
+
+/// Kopplar raden till en plats i programmet (extran görs permanent), eller
+/// från den (null = extra igen, UNDO). Set, status och rad-id rörs inte.
+/// Övningen på raden är då programmets egen — inget tillfälligt byte kvar.
+Workout setRowSlot(Workout w, String rowId, SlotId? slot) => _mapRow(
+    w,
+    rowId,
+    (r) => WorkoutExercise(
+          id: r.id,
+          exerciseId: r.exerciseId,
+          measure: r.measure,
+          slotId: slot,
+          status: r.status,
+          sets: r.sets,
+        ));
+
+/// Inget loggat, ifyllt eller markerat på raden: seten får läggas om.
+bool setsUntouched(WorkoutExercise r) =>
+    r.status == ExerciseStatus.open &&
+    r.sets.every((s) =>
+        !s.isLogged &&
+        s.target == null &&
+        s.side == null &&
+        s.values.forcedReps == null &&
+        r.measure.fields.every((f) => s.values.field(f) == null));
+
+/// Användaren ändrade övningens taggar (Ramp, Singles, L/R) inne i passet
+/// (Niklas 2026-12-18). Nytt schema → schemats standardset, men bara på orörda
+/// rader: det användaren skrivit eller loggat ligger kvar. Utan L/R försvinner
+/// sidan från ologgade set (knappen som visar den är borta).
+Workout applyTags(Workout w, Exercise e, {required bool schemeChanged, required IdGen newId}) {
+  if (w.isFinished) throw const WorkoutError('Workout is finished');
+  return w.copyWith(exercises: [
+    for (final r in w.exercises)
+      if (r.exerciseId != e.id)
+        r
+      else if (schemeChanged && setsUntouched(r))
+        r.copyWith(sets: _setsFor(baseCounts(e.copyWith(measure: r.measure)), newId))
+      else if (!e.unilateral)
+        r.copyWith(sets: [for (final s in r.sets) s.isLogged ? s : s.withSide(null)])
+      else
+        r,
   ]);
 }
 

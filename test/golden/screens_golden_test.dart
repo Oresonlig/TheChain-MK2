@@ -498,6 +498,32 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/workout_bottom.png'));
   });
 
+  testWidgets('passvyn: menyn på en extra + taggbladet', (tester) async {
+    await _loadSaira();
+    final b = FakeBackend(mk1: {...mk1(), 'sessionOrder': ['A', 'B']});
+    final app = _app(b);
+    await _phone(tester, TheChainApp(app: app, emailOf: () => ''));
+    await tester.runAsync(() async {
+      await app.start();
+      await app.signIn('x', 'secret');
+      await pumpEventQueue();
+      await app.importFromWebsite();
+      await _tourSeen(app);
+      app.openWorkout(const SessionId('A')).addExtra(const ExerciseId('ex_flyes_db'));
+    });
+    await tester.pumpAndSettle();
+    final wc = app.openWorkout(const SessionId('A'));
+    wc.expand(wc.workout.exercises.last.id);
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => WorkoutScreen(controller: wc, app: app)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/workout_extra_menu.png'));
+    await tester.tap(find.text('Tags — Ramp, Singles, L/R'));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/workout_tags.png'));
+  });
+
   testWidgets('passvyn: Last med WARM-UP/WORK + förra gångens goal', (tester) async {
     await _loadSaira();
     final b = FakeBackend(mk1: {...mk1(), 'sessionOrder': ['A', 'B']});

@@ -124,6 +124,7 @@ final List<Exercise> exerciseLibrary = List.unmodifiable([
   _e('Overhead Tricep Extension', _arms),
   _e('Overhead Tricep Extension (Cable)', _arms),
   _e('Overhead Tricep Extension (DB)', _arms),
+  _e('Preacher Curl (Cable)', _arms),
   _e('Preacher Curl (DB)', _arms, unilateral: true),
   _e('Preacher Curl (EZ)', _arms),
   _e('Reverse Curl', _arms),

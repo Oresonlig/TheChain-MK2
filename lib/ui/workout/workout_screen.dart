@@ -19,6 +19,7 @@ import '../../theme/themes.dart';
 import '../delete_ux.dart';
 import '../nanosuit_scaffold.dart';
 import '../program/exercise_sheet.dart';
+import '../program/program_screen.dart';
 import '../units.dart';
 import 'exercise_picker.dart';
 import 'rest_timer_bar.dart';
@@ -116,8 +117,21 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   icon: Icon(Icons.arrow_back, color: c.textMuted),
                 ),
                 Expanded(
-                  child: Text(sessionName.toUpperCase(),
-                      style: text.titleMedium!.copyWith(letterSpacing: 2), overflow: TextOverflow.ellipsis),
+                  child: Row(children: [
+                    Flexible(
+                      child: Text(sessionName.toUpperCase(),
+                          style: text.titleMedium!.copyWith(letterSpacing: 2), overflow: TextOverflow.ellipsis),
+                    ),
+                    // Genväg till hela kedjan i Program (Niklas 2026-12-18).
+                    // Dagens pass är en ögonblicksbild och ändras inte därifrån.
+                    if (widget.app case final a?)
+                      IconButton(
+                        tooltip: 'Edit program',
+                        onPressed: () =>
+                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProgramScreen(app: a))),
+                        icon: Icon(Icons.edit_outlined, size: 18, color: c.textMuted),
+                      ),
+                  ]),
                 ),
                 Text('$doneCount/${w.exercises.length}', style: text.labelSmall),
               ]),
@@ -573,13 +587,21 @@ class ExerciseCard extends StatelessWidget {
           ListTile(leading: const Icon(Icons.swap_horiz), title: const Text('Swap — this session only'), onTap: () => Navigator.pop(ctx, 'temp')),
           if (!row.isExtra) ...[
             ListTile(leading: const Icon(Icons.swap_calls), title: const Text('Swap — permanently'), onTap: () => Navigator.pop(ctx, 'perm')),
+          ] else
+            ListTile(leading: const Icon(Icons.playlist_add), title: const Text('Add permanently'), onTap: () => Navigator.pop(ctx, 'addPerm')),
+          if (app != null)
+            ListTile(
+              leading: const Icon(Icons.sell_outlined),
+              title: const Text('Tags — Ramp, Singles, L/R'),
+              onTap: () => Navigator.pop(ctx, 'tags'),
+            ),
+          if (!row.isExtra)
             ListTile(
               leading: const Icon(Icons.delete_outline),
               title: const Text('Remove permanently'),
               onTap: () => Navigator.pop(ctx, 'removePerm'),
-            ),
-          ],
-          if (row.isExtra)
+            )
+          else
             ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Remove extra'), onTap: () => Navigator.pop(ctx, 'remove')),
         ]),
       ),
@@ -593,6 +615,14 @@ class ExerciseCard extends StatelessWidget {
       await _confirmRemoveFromProgram(context);
       return;
     }
+    if (choice == 'addPerm') {
+      await _addToProgram(context);
+      return;
+    }
+    if (choice == 'tags') {
+      await _editTags(context);
+      return;
+    }
     final id = await pickExercise(context,
         title: choice == 'perm' ? 'Swap permanently' : 'Swap for today',
         custom: custom,
@@ -603,6 +633,30 @@ class ExerciseCard extends StatelessWidget {
       await controller.swapPermanently(row.id, id);
     } else {
       controller.swapTemporarily(row.id, id);
+    }
+  }
+
+  /// Ofarligt och lätt att ångra: ingen bekräftelse, bara UNDO.
+  Future<void> _addToProgram(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final name = controller.exerciseOf(row).name;
+    final session = controller.repo.program().sessionById(controller.workout.sessionId)?.name ?? 'the program';
+    final slot = await controller.addToProgram(row.id);
+    if (slot == null) return; // felet visas av skärmen
+    showUndo(messenger, '$name added to $session', () => controller.undoAddToProgram(row.id, slot));
+  }
+
+  Future<void> _editTags(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final before = controller.exerciseOf(row);
+    final saved = await showExerciseSheet(context, app: app!, exercise: before, tagsOnly: true);
+    if (saved == null) return;
+    final schemeChanged = saved.scheme != before.scheme;
+    final reset = controller.applyExerciseTags(row.id, saved, schemeChanged: schemeChanged);
+    if (schemeChanged && !reset) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text("Tags saved. Today's sets are kept as they are.")));
     }
   }
 

@@ -138,6 +138,50 @@ void main() {
     });
   });
 
+  group('taggar och permanent extra i passet (Niklas 2026-12-18)', () {
+    Exercise benchAs(SetScheme s, {bool uni = false}) => cat(bench).copyWith(scheme: s, unilateral: uni);
+    late Workout w;
+    setUp(() => w = addExtra(startWorkout(sessionB, cat, const [], now, gen), cat(bench), const [], gen));
+    WorkoutExercise r() => w.exercises.last;
+
+    test('Ramp på orörd rad: 0 + 4; tillbaka till standard: 2 + 1; andra rader orörda', () {
+      final others = w.exercises.take(3).toList();
+      w = applyTags(w, benchAs(SetScheme.ramp), schemeChanged: true, newId: gen);
+      expect((warm(r()), work(r())), (0, 4));
+      w = applyTags(w, benchAs(SetScheme.standard), schemeChanged: true, newId: gen);
+      expect((warm(r()), work(r())), (2, 1));
+      expect(w.exercises.take(3), others);
+    });
+
+    test('ifyllt eller loggat: seten ligger kvar', () {
+      final sid = r().sets.last.id;
+      w = setValues(w, r().id, sid, const SetValues(weight: 40));
+      w = applyTags(w, benchAs(SetScheme.ramp), schemeChanged: true, newId: gen);
+      expect((warm(r()), work(r())), (2, 1));
+      w = logSet(w, r().id, sid);
+      w = applyTags(w, benchAs(SetScheme.singles), schemeChanged: true, newId: gen);
+      expect((warm(r()), work(r())), (2, 1));
+      expect(r().sets.last.values.weight, 40);
+    });
+
+    test('L/R av: sidan bort från ologgade set, kvar på loggade', () {
+      final a = r().sets.first.id, b = r().sets.last.id;
+      w = logSet(cycleSide(cycleSide(w, r().id, a), r().id, b), r().id, b);
+      w = applyTags(w, benchAs(SetScheme.standard, uni: true), schemeChanged: false, newId: gen);
+      expect((r().sets.first.side, r().sets.last.side), (Side.left, Side.left));
+      w = applyTags(w, benchAs(SetScheme.standard), schemeChanged: false, newId: gen);
+      expect((r().sets.first.side, r().sets.last.side), (null, Side.left));
+    });
+
+    test('setRowSlot: samma rad, set och status; null = extra igen', () {
+      final before = r();
+      w = setRowSlot(w, before.id, const SlotId('B9'));
+      expect((r().id, r().slotId, r().sets, r().isExtra), (before.id, const SlotId('B9'), before.sets, false));
+      w = setRowSlot(w, before.id, null);
+      expect(r().isExtra, isTrue);
+    });
+  });
+
   group('avsluta', () {
     test('kräver att alla rader är gjorda eller överhoppade; ologgade set följer inte med', () {
       var w = startWorkout(sessionB, cat, const [], now, gen);
