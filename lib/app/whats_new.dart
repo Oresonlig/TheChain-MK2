@@ -49,6 +49,14 @@ const whatsNewNotes = [
     'ALARM AUTO-STOP under Settings: the rest alarm stops by itself after 3 seconds. Off by default.',
     "FINISH SESSION carries the theme's in-progress mark when it can be tapped.",
   ]),
+  WhatsNewNote(build: 141, points: [
+    'Round overview: NEXT ROUND now opens a summary that stays until you choose. Go back and change something, copy the round as text, or start the next one.',
+    'Added an exercise during a session? Keep it in your program with "Add permanently" in its three-dot menu.',
+    'Set Ramp, Singles or L/R without leaving the session: "Tags" in the same menu.',
+    'The pencil next to the session name opens your program.',
+    'New exercise: Preacher Curl (Cable).',
+    'Fixed: a permanent swap that was refused could still change your program, and logging out of the app no longer signs you out of the website.',
+  ]),
 ];
 
 /// Det som sparas på telefonen.
